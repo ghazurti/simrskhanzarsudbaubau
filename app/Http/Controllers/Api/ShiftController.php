@@ -136,6 +136,30 @@ class ShiftController extends Controller
             'keterangan' => 'nullable|string',
         ]);
 
+        $targetTanggal = $request->input('tanggal', $shift->tanggal instanceof Carbon ? $shift->tanggal->toDateString() : (string) $shift->tanggal);
+        $targetJenis = $request->input('jenis_shift', $shift->jenis_shift);
+
+        $duplicate = Shift::where('user_id', $shift->user_id)
+            ->where('id', '!=', $shift->id)
+            ->whereDate('tanggal', $targetTanggal)
+            ->where('jenis_shift', $targetJenis)
+            ->exists();
+        if ($duplicate) {
+            return response()->json([
+                'message' => 'Jadwal Shift ' . ucfirst($targetJenis) . ' pada tanggal tersebut sudah ada.',
+            ], 422);
+        }
+
+        $otherCountOnDate = Shift::where('user_id', $shift->user_id)
+            ->where('id', '!=', $shift->id)
+            ->whereDate('tanggal', $targetTanggal)
+            ->count();
+        if ($otherCountOnDate >= 2) {
+            return response()->json([
+                'message' => 'Maksimal 2 jadwal shift dalam 1 hari pada tanggal tujuan.',
+            ], 422);
+        }
+
         $shift->update($request->only(['tanggal', 'jenis_shift', 'jam_masuk', 'jam_keluar', 'keterangan']));
 
         return response()->json(['message' => 'Shift berhasil diupdate', 'shift' => $shift]);

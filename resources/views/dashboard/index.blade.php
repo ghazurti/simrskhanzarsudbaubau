@@ -225,7 +225,12 @@
                                 </div>
                                 <div>
                                     <div style="font-weight:600;font-size:13px">{{ $a->user->name ?? '-' }}</div>
-                                    <div style="font-size:11px;color:var(--gray-400)">{{ $a->user->unit ?? '' }}</div>
+                                    <div style="font-size:11px;color:var(--gray-400);display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                                        <span>{{ $a->user->unit ?? '' }}</span>
+                                        @if($a->shift)
+                                        <span style="background:#e0f2fe;color:#0369a1;padding:1px 6px;border-radius:10px;font-size:10px;font-weight:700">Shift {{ ucfirst($a->shift->jenis_shift) }}</span>
+                                        @endif
+                                    </div>
                                 </div>
                             </div>
                         </td>
@@ -356,12 +361,17 @@
 @endif
 
 @php
-    $absensiHariIni = $data['absensi_hari_ini'];
-    $shiftHariIni   = $data['shift_hari_ini'];
-    $liburHariIni   = $data['libur_hari_ini'];
-    $rekap          = $data['rekap_bulan'];
-    $hariIni        = \Carbon\Carbon::today()->dayOfWeek;
-    $isWeekend      = in_array($hariIni, config('attendance.hari_libur', [0,6]));
+    $absensiHariIni  = $data['absensi_hari_ini'];
+    $absensisHariIni = $data['absensis_hari_ini'] ?? collect();
+    $shiftHariIni    = $data['shift_hari_ini'];
+    $shiftsHariIni   = $data['shifts_hari_ini'] ?? collect();
+    $openToday       = $data['open_today'] ?? null;
+    $nextShiftToday  = $data['next_shift_today'] ?? null;
+    $liburHariIni    = $data['libur_hari_ini'];
+    $rekap           = $data['rekap_bulan'];
+    $hariIni         = \Carbon\Carbon::today()->dayOfWeek;
+    $isWeekend       = in_array($hariIni, config('attendance.hari_libur', [0,6]));
+    $isMultiShift    = $shiftsHariIni->count() > 1 || $absensisHariIni->count() > 1;
 @endphp
 
 <div class="page-header">
@@ -430,6 +440,34 @@
         </div>
     </div>
     @endif
+    @elseif($shiftsHariIni->count() > 1)
+    <div style="background:var(--primary-light);border-radius:10px;padding:12px 16px;margin-bottom:16px">
+        <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:8px;display:flex;align-items:center;gap:6px">
+            <i class="bi bi-calendar2-week"></i> Jadwal 2 Shift Hari Ini
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
+            @foreach($shiftsHariIni as $idx => $sh)
+            @php
+                $absForShift = $absensisHariIni->firstWhere('shift_id', $sh->id);
+                $stLabel = $absForShift?->check_out ? 'Selesai' : ($absForShift?->check_in ? 'Sedang Aktif' : 'Belum Absen');
+                $stBg    = $absForShift?->check_out ? '#dcfce7' : ($absForShift?->check_in ? '#dbeafe' : '#f1f5f9');
+                $stColor = $absForShift?->check_out ? '#166534' : ($absForShift?->check_in ? '#1d4ed8' : '#475569');
+            @endphp
+            <div style="background:#fff;border:1px solid #dbeafe;border-radius:9px;padding:10px 12px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">
+                    <span style="font-size:13px;font-weight:700;color:var(--gray-900)">Shift {{ $idx + 1 }}: {{ ucfirst($sh->jenis_shift) }}</span>
+                    <span style="background:{{ $stBg }};color:{{ $stColor }};padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700">{{ $stLabel }}</span>
+                </div>
+                <div style="font-size:11.5px;color:var(--gray-500);margin-bottom:4px">Jadwal: {{ substr($sh->jam_masuk, 0, 5) }} — {{ substr($sh->jam_keluar, 0, 5) }}</div>
+                <div style="font-size:12px;font-weight:600;color:var(--gray-700)">
+                    Masuk: <span style="color:#16a34a">{{ $absForShift?->check_in ? \Carbon\Carbon::parse($absForShift->check_in)->format('H:i') : '--:--' }}</span>
+                    &nbsp;|&nbsp;
+                    Pulang: <span style="color:var(--primary)">{{ $absForShift?->check_out ? \Carbon\Carbon::parse($absForShift->check_out)->format('H:i') : '--:--' }}</span>
+                </div>
+            </div>
+            @endforeach
+        </div>
+    </div>
     @elseif($shiftHariIni)
     <div style="background:var(--primary-light);border-radius:10px;padding:12px 16px;margin-bottom:16px;display:flex;align-items:center;gap:10px">
         <i class="bi bi-clock" style="color:var(--primary)"></i>
@@ -444,6 +482,7 @@
     </div>
     @endif
 
+    @if(!$isMultiShift)
     <div class="time-boxes">
         <div class="time-box {{ $absensiHariIni?->check_in ? 'has-in' : '' }}">
             <div class="tb-label">Check In</div>
@@ -458,15 +497,27 @@
             </div>
         </div>
     </div>
+    @endif
 
-    @if(!$absensiHariIni?->check_in || !$absensiHariIni?->check_out)
+    @if($openToday)
+    <a href="{{ route('absensi.index') }}" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px">
+        <i class="bi bi-box-arrow-right"></i>
+        Check Out{{ $openToday->shift ? ' (Shift ' . ucfirst($openToday->shift->jenis_shift) . ')' : '' }}
+    </a>
+    @elseif($nextShiftToday)
+    <a href="{{ route('absensi.index') }}" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;background:#16a34a;border-color:#16a34a">
+        <i class="bi bi-fingerprint"></i>
+        Absen Masuk (Shift {{ ucfirst($nextShiftToday->jenis_shift) }})
+    </a>
+    @elseif(!$absensiHariIni?->check_in)
     <a href="{{ route('absensi.index') }}" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px">
         <i class="bi bi-fingerprint"></i>
-        {{ !$absensiHariIni?->check_in ? 'Absen Sekarang' : 'Check Out' }}
+        Absen Sekarang
     </a>
     @else
     <div style="text-align:center;padding:12px;background:#f0fdf4;border-radius:10px;color:#16a34a;font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px">
-        <i class="bi bi-check-circle-fill"></i> Absensi hari ini selesai!
+        <i class="bi bi-check-circle-fill"></i>
+        {{ $absensisHariIni->count() >= 2 ? '2 Shift absensi hari ini selesai!' : 'Absensi hari ini selesai!' }}
     </div>
     @endif
 </div>
@@ -491,7 +542,10 @@
                 @forelse($data['absensi_bulan'] as $a)
                 <tr>
                     <td style="font-weight:600">
-                        {{ \Carbon\Carbon::parse($a->tanggal)->locale('id')->isoFormat('ddd, D MMM Y') }}
+                        <div>{{ \Carbon\Carbon::parse($a->tanggal)->locale('id')->isoFormat('ddd, D MMM Y') }}</div>
+                        @if($a->shift)
+                        <span style="background:#e0f2fe;color:#0369a1;padding:1px 6px;border-radius:10px;font-size:10px;font-weight:700">Shift {{ ucfirst($a->shift->jenis_shift) }}</span>
+                        @endif
                     </td>
                     <td style="color:#16a34a;font-weight:600">
                         {{ $a->check_in ? \Carbon\Carbon::parse($a->check_in)->format('H:i') : '-' }}

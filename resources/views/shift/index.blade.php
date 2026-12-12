@@ -118,10 +118,13 @@
                 <div class="form-group">
                     <label class="form-label">Jenis Shift</label>
                     <select name="jenis_shift" class="form-control form-select" id="jenisShift" onchange="setJam()" required>
-                        <option value="pagi">🌅 Pagi (07:00 - 14:00 / 16:00)</option>
+                        <option value="pagi">🌅 Pagi (08:00 - 14:00 / 16:00)</option>
                         <option value="siang" {{ auth()->user()->isItUnit() ? 'selected' : '' }}>☀️ Siang IT / Pelayanan (14:00 - 21:00)</option>
                         <option value="malam">🌙 Malam (21:00 - 07:00)</option>
                     </select>
+                    <div class="form-text" style="font-size:11.5px;color:#0369a1;margin-top:4px">
+                        <i class="bi bi-info-circle"></i> Mendukung hingga <strong>2 shift berbeda</strong> di tanggal yang sama (mis. Pagi + Siang). Simpan shift pertama, lalu input shift kedua dengan jenis berbeda.
+                    </div>
                     @if(auth()->user()->isItUnit() || auth()->user()->isAdmin())
                     <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
                         <button type="button" onclick="setPresetIt('siang')" class="btn btn-outline" style="font-size:11px;padding:3px 8px;border-radius:6px">⚡ Preset Shift Siang IT (14:00-21:00)</button>
@@ -132,7 +135,7 @@
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
                     <div class="form-group">
                         <label class="form-label">Jam Masuk</label>
-                        <input type="time" name="jam_masuk" id="jamMasuk" class="form-control" value="07:00" required>
+                        <input type="time" name="jam_masuk" id="jamMasuk" class="form-control" value="08:00" required>
                     </div>
                     <div class="form-group">
                         <label class="form-label">Jam Keluar</label>
@@ -204,10 +207,15 @@
                     </tr>
                 </thead>
                 <tbody>
+                    @php
+                        $shiftCountByUserDate = $shifts->groupBy(fn($s) => $s->user_id . '|' . \Carbon\Carbon::parse($s->tanggal)->format('Y-m-d'))->map->count();
+                    @endphp
                     @forelse($shifts as $shift)
                     @php
                         $shiftColors = ['pagi'=>['#fff7ed','#c2410c'], 'siang'=>['#eff6ff','#1d4ed8'], 'malam'=>['#1e1b4b','#a5b4fc']];
                         $sc = $shiftColors[$shift->jenis_shift] ?? ['#f3f4f6','#374151'];
+                        $userDateKey = $shift->user_id . '|' . \Carbon\Carbon::parse($shift->tanggal)->format('Y-m-d');
+                        $isDoubleShift = ($shiftCountByUserDate[$userDateKey] ?? 0) >= 2;
                     @endphp
                     <tr>
                         <td>
@@ -216,6 +224,9 @@
                         </td>
                         <td style="font-weight:600;white-space:nowrap">
                             {{ \Carbon\Carbon::parse($shift->tanggal)->locale('id')->isoFormat('ddd, D MMM Y') }}
+                            @if($isDoubleShift)
+                            <span style="margin-left:6px;background:#fef3c7;color:#92400e;padding:2px 7px;border-radius:10px;font-size:10px;font-weight:700">2 Shift</span>
+                            @endif
                         </td>
                         @if(auth()->user()->isAdmin())
                         <td>{{ $shift->user->name ?? '-' }}</td>
@@ -254,7 +265,7 @@
 
 @push('scripts')
 <script>
-const shiftMap = { pagi:['07:00','14:00'], siang:['14:00','21:00'], malam:['21:00','07:00'] };
+const shiftMap = { pagi:['08:00','14:00'], siang:['14:00','21:00'], malam:['21:00','07:00'] };
 
 function setPresetIt(mode) {
     const sel = document.getElementById('jenisShift');

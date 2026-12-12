@@ -26,26 +26,23 @@ class AbsensiController extends Controller
         }
 
         $absensis       = $query->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->paginate(20);
-        $todayAbsensis  = Absensi::with('shift')->where('user_id', $user->id)->whereDate('tanggal', Carbon::today())->orderBy('id', 'desc')->get();
+        $todayAbsensis  = Absensi::with('shift')->where('user_id', $user->id)->whereDate('tanggal', Carbon::today())->orderBy('id')->get();
+        $todayShifts    = Shift::where('user_id', $user->id)->whereDate('tanggal', Carbon::today())->orderBy('jam_masuk')->orderBy('id')->get();
         $openToday      = $todayAbsensis->first(fn(Absensi $a) => $a->check_in && !$a->check_out);
         $usedShiftIds   = $todayAbsensis->filter(fn(Absensi $a) => $a->check_in)->pluck('shift_id')->filter()->values()->all();
-        $nextShiftToday = Shift::where('user_id', $user->id)
-            ->whereDate('tanggal', Carbon::today())
-            ->when(!empty($usedShiftIds), fn($q) => $q->whereNotIn('id', $usedShiftIds))
-            ->orderBy('jam_masuk')
-            ->orderBy('id')
-            ->first();
+        $availableShifts = $todayShifts->reject(fn(Shift $s) => in_array($s->id, $usedShiftIds, true))->values();
+        $nextShiftToday = $availableShifts->first();
 
         if ($openToday) {
             $absensiHariIni = $openToday;
             $shiftHariIni   = $openToday->shift ?? $nextShiftToday;
-        } elseif ($nextShiftToday && $todayAbsensis->count() < 2) {
+        } elseif ($nextShiftToday && $todayAbsensis->filter(fn(Absensi $a) => $a->check_in)->count() < 2) {
             // Shift 1 sudah selesai dan ada Shift 2 menunggu -> siapkan form untuk Check-In Shift 2
             $absensiHariIni = null;
             $shiftHariIni   = $nextShiftToday;
         } else {
-            $absensiHariIni = $todayAbsensis->first();
-            $shiftHariIni   = $absensiHariIni?->shift ?? Shift::where('user_id', $user->id)->whereDate('tanggal', Carbon::today())->first();
+            $absensiHariIni = $todayAbsensis->last();
+            $shiftHariIni   = $absensiHariIni?->shift ?? $todayShifts->first();
         }
         if ((!$absensiHariIni || !$absensiHariIni->check_in) && Carbon::now()->hour < 12) {
             $absensiKemarin = Absensi::with('shift')
@@ -71,7 +68,10 @@ class AbsensiController extends Controller
         }
         $liburHariIni   = Libur::whereDate('tanggal', Carbon::today())->first();
 
-        return view('absensi.index', compact('absensis', 'bulan', 'tahun', 'shiftHariIni', 'absensiHariIni', 'liburHariIni'));
+        return view('absensi.index', compact(
+            'absensis', 'bulan', 'tahun', 'shiftHariIni', 'absensiHariIni',
+            'liburHariIni', 'todayAbsensis', 'todayShifts', 'availableShifts'
+        ));
     }
 
     public function checkIn(Request $request)
@@ -101,10 +101,17 @@ class AbsensiController extends Controller
         // Cek jadwal shift hari ini yang belum dipakai absen
         $shift = null;
         if ($request->filled('shift_id')) {
-            $candidate = Shift::where('id', $request->shift_id)->where('user_id', $user->id)->first();
-            if ($candidate && !in_array($candidate->id, $usedShiftIds, true)) {
-                $shift = $candidate;
+            $candidate = Shift::where('id', $request->shift_id)
+                ->where('user_id', $user->id)
+                ->whereDate('tanggal', $today)
+                ->first();
+            if (!$candidate) {
+                return back()->with('error', 'Jadwal shift yang dipilih tidak ditemukan untuk hari ini.');
             }
+            if (in_array($candidate->id, $usedShiftIds, true)) {
+                return back()->with('error', 'Shift ' . ucfirst($candidate->jenis_shift) . ' hari ini sudah digunakan untuk absen.');
+            }
+            $shift = $candidate;
         }
         if (!$shift) {
             $shift = Shift::where('user_id', $user->id)

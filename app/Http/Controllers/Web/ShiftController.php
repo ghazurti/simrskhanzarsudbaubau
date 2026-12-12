@@ -21,7 +21,7 @@ class ShiftController extends Controller
             $query->where('user_id', $user->id);
         }
 
-        $shifts = $query->orderBy('tanggal')->get();
+        $shifts = $query->orderBy('tanggal')->orderBy('jam_masuk')->orderBy('id')->get();
         $users = $user->isAdmin()
             ? User::whereIn('role', ['pegawai', 'kepala_unit', 'admin'])
                 ->where(function ($q) {
@@ -66,6 +66,7 @@ class ShiftController extends Controller
             ->toArray();
 
         $count = 0;
+        $skippedMax = 0;
         foreach ($userIds as $userId) {
             foreach ($period as $date) {
                 $tanggal = $date->format('Y-m-d');
@@ -96,6 +97,7 @@ class ShiftController extends Controller
                 } else {
                     $dayCount = Shift::where('user_id', $userId)->whereDate('tanggal', $tanggal)->count();
                     if ($dayCount >= 2) {
+                        $skippedMax++;
                         continue; // Maksimal 2 shift per hari
                     }
                     Shift::create([
@@ -112,14 +114,18 @@ class ShiftController extends Controller
         }
 
         if ($count === 0) {
-            return back()->with('info', 'Tidak ada jadwal shift yang disimpan pada rentang tanggal tersebut.');
+            $msg = $skippedMax > 0
+                ? "Tidak ada jadwal shift yang disimpan karena tanggal tersebut sudah memiliki maksimal 2 shift/hari ($skippedMax dilewati)."
+                : 'Tidak ada jadwal shift yang disimpan pada rentang tanggal tersebut.';
+            return back()->with('info', $msg);
         }
 
         $firstDate = Carbon::parse($request->tanggal_mulai);
+        $successMsg = "$count jadwal shift berhasil disimpan." . ($skippedMax > 0 ? " ($skippedMax dilewati karena sudah mencapai maks 2 shift/hari)" : '');
         return redirect()->route('shift.index', [
             'bulan' => $firstDate->month,
             'tahun' => $firstDate->year,
-        ])->with('success', "$count jadwal shift berhasil disimpan.");
+        ])->with('success', $successMsg);
     }
 
     public function destroy(Shift $shift)

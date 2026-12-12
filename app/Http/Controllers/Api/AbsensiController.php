@@ -43,12 +43,12 @@ class AbsensiController extends Controller
 
         $absensis = $query->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
 
-        // Kompatibilitas 2 shift/hari untuk APK Flutter (.firstOrNull) tanpa rebuild:
-        // Jika seluruh absensi hari ini sudah check-out tetapi masih ada jadwal shift ke-2 hari ini
-        // yang belum diabsen, tahan sementara baris selesai hari ini agar tombol ABSEN MASUK Shift 2 muncul di HP.
-        // Begitu Shift 2 check-in, baris Shift 2 terbuka otomatis tampil di urutan pertama dan Shift 1 tetap tampil di bawahnya.
+        // Kompatibilitas 2 shift/hari untuk APK Flutter lama (.firstOrNull) tanpa rebuild:
+        // Jika klien baru mengirim include_all_today=1, kembalikan seluruh baris hari ini apa adanya.
+        // Jika klien lama tidak mengirim parameter tersebut dan seluruh absensi hari ini sudah check-out
+        // tetapi masih ada jadwal shift ke-2 hari ini yang belum diabsen, tahan sementara baris selesai hari ini.
         $targetUserId = (!$user->isAdmin()) ? $user->id : ($request->filled('user_id') ? (int) $request->user_id : null);
-        if ($targetUserId) {
+        if ($targetUserId && !$request->boolean('include_all_today')) {
             $today = Carbon::today()->toDateString();
             $todayRows = $absensis->filter(function (Absensi $a) use ($today) {
                 $tgl = $a->tanggal instanceof Carbon ? $a->tanggal->format('Y-m-d') : substr((string) $a->tanggal, 0, 10);
@@ -109,10 +109,17 @@ class AbsensiController extends Controller
         // Cari jadwal shift hari ini yang belum dipakai absen
         $shift = null;
         if ($request->filled('shift_id')) {
-            $candidate = Shift::where('id', $request->shift_id)->where('user_id', $user->id)->first();
-            if ($candidate && !in_array($candidate->id, $usedShiftIds, true)) {
-                $shift = $candidate;
+            $candidate = Shift::where('id', $request->shift_id)
+                ->where('user_id', $user->id)
+                ->whereDate('tanggal', $today)
+                ->first();
+            if (!$candidate) {
+                return response()->json(['message' => 'Jadwal shift yang dipilih tidak ditemukan untuk hari ini.'], 422);
             }
+            if (in_array($candidate->id, $usedShiftIds, true)) {
+                return response()->json(['message' => 'Shift ' . ucfirst($candidate->jenis_shift) . ' hari ini sudah digunakan untuk absen.'], 422);
+            }
+            $shift = $candidate;
         }
         if (!$shift) {
             $shift = Shift::where('user_id', $user->id)

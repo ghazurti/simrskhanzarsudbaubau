@@ -52,8 +52,8 @@ class DashboardController extends Controller
 
             $data = [
                 'total_pegawai'      => $totalPegawai,
-                'hadir_hari_ini'     => Absensi::whereDate('tanggal', $today)->whereIn('status', ['hadir', 'terlambat'])->count(),
-                'terlambat_hari_ini' => Absensi::whereDate('tanggal', $today)->where('status', 'terlambat')->count(),
+                'hadir_hari_ini'     => Absensi::whereDate('tanggal', $today)->whereIn('status', ['hadir', 'terlambat'])->distinct('user_id')->count('user_id'),
+                'terlambat_hari_ini' => Absensi::whereDate('tanggal', $today)->where('status', 'terlambat')->distinct('user_id')->count('user_id'),
                 'psw_hari_ini'       => Absensi::with('shift')
                     ->whereDate('tanggal', $today)
                     ->whereNotNull('check_out')
@@ -80,17 +80,45 @@ class DashboardController extends Controller
                 ->groupBy('status')
                 ->pluck('total', 'status');
 
+            $absensisHariIni = Absensi::with('shift')
+                ->where('user_id', $user->id)
+                ->whereDate('tanggal', $today)
+                ->orderBy('id')
+                ->get();
+            $shiftsHariIni = Shift::where('user_id', $user->id)
+                ->whereDate('tanggal', $today)
+                ->orderBy('jam_masuk')
+                ->orderBy('id')
+                ->get();
+
+            $openToday = $absensisHariIni->first(fn(Absensi $a) => $a->check_in && !$a->check_out);
+            $usedShiftIds = $absensisHariIni->filter(fn(Absensi $a) => $a->check_in)->pluck('shift_id')->filter()->values()->all();
+            $nextShiftToday = $absensisHariIni->filter(fn(Absensi $a) => $a->check_in)->count() < 2
+                ? $shiftsHariIni->first(fn(Shift $s) => !in_array($s->id, $usedShiftIds, true))
+                : null;
+
             $data = [
-                'absensi_hari_ini' => Absensi::where('user_id', $user->id)->whereDate('tanggal', $today)->first(),
-                'shift_hari_ini'   => Shift::where('user_id', $user->id)->whereDate('tanggal', $today)->first(),
-                'libur_hari_ini'   => Libur::whereDate('tanggal', $today)->first(),
-                'rekap_bulan'      => [
+                'absensi_hari_ini'  => $openToday ?? $absensisHariIni->last(),
+                'absensis_hari_ini' => $absensisHariIni,
+                'shift_hari_ini'    => $openToday?->shift ?? $nextShiftToday ?? $shiftsHariIni->first(),
+                'shifts_hari_ini'   => $shiftsHariIni,
+                'open_today'        => $openToday,
+                'next_shift_today'  => $nextShiftToday,
+                'libur_hari_ini'    => Libur::whereDate('tanggal', $today)->first(),
+                'rekap_bulan'       => [
                     'hadir'     => $rekapRaw->get('hadir', 0),
                     'terlambat' => $rekapRaw->get('terlambat', 0),
                     'izin'      => $rekapRaw->get('izin', 0),
                     'alpha'     => $rekapRaw->get('alpha', 0),
                 ],
-                'absensi_bulan' => Absensi::where('user_id', $user->id)->whereMonth('tanggal', $bulan)->whereYear('tanggal', $tahun)->orderBy('tanggal', 'desc')->take(5)->get(),
+                'absensi_bulan' => Absensi::with('shift')
+                    ->where('user_id', $user->id)
+                    ->whereMonth('tanggal', $bulan)
+                    ->whereYear('tanggal', $tahun)
+                    ->orderBy('tanggal', 'desc')
+                    ->orderBy('id', 'desc')
+                    ->take(5)
+                    ->get(),
             ];
         }
 

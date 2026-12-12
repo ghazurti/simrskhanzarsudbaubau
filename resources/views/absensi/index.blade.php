@@ -71,7 +71,41 @@
                     $user = auth()->user();
                     $hariIni = \Carbon\Carbon::today()->dayOfWeek;
                     $isWeekend = in_array($hariIni, config('attendance.hari_libur', [0,6]));
+                    $todayAbsensis = $todayAbsensis ?? collect();
+                    $todayShifts = $todayShifts ?? collect();
+                    $availableShifts = $availableShifts ?? collect();
                 @endphp
+
+                @if($todayShifts->count() > 1 || ($todayAbsensis->isNotEmpty() && !$absensiHariIni))
+                <div style="background:#f8fafc;border:1px solid var(--gray-200);border-radius:10px;padding:10px 12px;margin-bottom:14px">
+                    <div style="font-size:11.5px;font-weight:700;color:var(--gray-600);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between">
+                        <span><i class="bi bi-layers me-1" style="color:var(--primary)"></i>Ringkasan Shift Hari Ini</span>
+                        <span style="font-size:11px;color:var(--primary)">{{ $todayAbsensis->filter(fn($x) => $x->check_out)->count() }}/{{ max($todayShifts->count(), $todayAbsensis->count()) }} Selesai</span>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:6px">
+                        @foreach($todayShifts as $idx => $sh)
+                        @php
+                            $absMatch = $todayAbsensis->firstWhere('shift_id', $sh->id);
+                            $isDone = $absMatch && $absMatch->check_in && $absMatch->check_out;
+                            $isOpen = $absMatch && $absMatch->check_in && !$absMatch->check_out;
+                        @endphp
+                        <div style="display:flex;align-items:center;justify-content:space-between;background:#fff;border:1px solid {{ $isOpen ? '#93c5fd' : ($isDone ? '#bbf7d0' : '#e2e8f0') }};border-radius:8px;padding:7px 10px;font-size:12px">
+                            <div>
+                                <div style="font-weight:700;color:var(--gray-900)">Shift {{ $idx + 1 }} • {{ ucfirst($sh->jenis_shift) }} ({{ substr($sh->jam_masuk, 0, 5) }}–{{ substr($sh->jam_keluar, 0, 5) }})</div>
+                                <div style="font-size:11px;color:var(--gray-500)">
+                                    Masuk: <strong>{{ $absMatch?->check_in ? \Carbon\Carbon::parse($absMatch->check_in)->format('H:i') : '--:--' }}</strong>
+                                    &middot;
+                                    Pulang: <strong>{{ $absMatch?->check_out ? \Carbon\Carbon::parse($absMatch->check_out)->format('H:i') : '--:--' }}</strong>
+                                </div>
+                            </div>
+                            <span style="padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;background:{{ $isDone ? '#dcfce7' : ($isOpen ? '#dbeafe' : '#f1f5f9') }};color:{{ $isDone ? '#166534' : ($isOpen ? '#1d4ed8' : '#475569') }}">
+                                {{ $isDone ? 'Selesai' : ($isOpen ? 'Aktif' : 'Belum Absen') }}
+                            </span>
+                        </div>
+                        @endforeach
+                    </div>
+                </div>
+                @endif
 
                 @if($shiftHariIni)
                 <div style="background:var(--primary-light);border-radius:9px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:var(--primary);font-weight:600;display:flex;align-items:center;gap:8px">
@@ -134,7 +168,8 @@
 
                 @if($absensiHariIni?->check_in && $absensiHariIni?->check_out)
                 <div style="text-align:center;padding:14px;background:#f0fdf4;border-radius:10px;color:#16a34a;font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px">
-                    <i class="bi bi-check-circle-fill"></i> Absensi hari ini selesai!
+                    <i class="bi bi-check-circle-fill"></i>
+                    {{ $todayAbsensis->count() >= 2 ? '2 Shift absensi hari ini selesai!' : 'Absensi hari ini selesai!' }}
                 </div>
                 @else
                 {{-- GPS --}}
@@ -174,12 +209,26 @@
                     @csrf
                     <input type="hidden" name="latitude" id="latIn">
                     <input type="hidden" name="longitude" id="lngIn">
+                    @if($availableShifts->count() > 1)
+                    <div class="form-group" style="margin-bottom:12px">
+                        <label class="form-label" style="font-size:12px">Pilih Shift untuk Check-In</label>
+                        <select name="shift_id" id="shiftSelectIn" class="form-control form-select" onchange="updateCheckinLabel(this)">
+                            @foreach($availableShifts as $shOpt)
+                            <option value="{{ $shOpt->id }}" data-label="Shift {{ ucfirst($shOpt->jenis_shift) }}" {{ $shiftHariIni?->id === $shOpt->id ? 'selected' : '' }}>
+                                Shift {{ ucfirst($shOpt->jenis_shift) }} ({{ substr($shOpt->jam_masuk, 0, 5) }} — {{ substr($shOpt->jam_keluar, 0, 5) }}){{ $shOpt->keterangan ? ' - ' . $shOpt->keterangan : '' }}
+                            </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @else
                     <input type="hidden" name="shift_id" value="{{ $shiftHariIni?->id }}">
+                    @endif
                     <input type="file" name="foto" id="fotoIn" accept="image/*" class="d-none" style="display:none">
                     <button type="submit" class="btn btn-primary" id="btnCheckin" disabled
                         onclick="return submitAbsensi('in')"
                         style="width:100%;justify-content:center;padding:12px;background:#16a34a;border-color:#16a34a">
-                        <i class="bi bi-box-arrow-in-right"></i> CHECK IN SEKARANG
+                        <i class="bi bi-box-arrow-in-right"></i>
+                        <span id="btnCheckinText">CHECK IN{{ $shiftHariIni ? ' — SHIFT ' . strtoupper($shiftHariIni->jenis_shift) : ' SEKARANG' }}</span>
                     </button>
                 </form>
                 @else
@@ -191,7 +240,8 @@
                     <button type="submit" class="btn btn-primary" id="btnCheckout" disabled
                         onclick="return submitAbsensi('out')"
                         style="width:100%;justify-content:center;padding:12px">
-                        <i class="bi bi-box-arrow-right"></i> CHECK OUT SEKARANG
+                        <i class="bi bi-box-arrow-right"></i>
+                        CHECK OUT{{ $absensiHariIni->shift ? ' — SHIFT ' . strtoupper($absensiHariIni->shift->jenis_shift) : ' SEKARANG' }}
                     </button>
                 </form>
                 @endif
@@ -241,7 +291,14 @@
                         }
                     @endphp
                     <tr>
-                        <td style="font-weight:600">{{ \Carbon\Carbon::parse($a->tanggal)->locale('id')->isoFormat('ddd, D MMM Y') }}</td>
+                        <td style="font-weight:600">
+                            <div>{{ \Carbon\Carbon::parse($a->tanggal)->locale('id')->isoFormat('ddd, D MMM Y') }}</div>
+                            @if($a->shift)
+                            <span style="display:inline-block;margin-top:2px;background:#e0f2fe;color:#0369a1;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:700">
+                                Shift {{ ucfirst($a->shift->jenis_shift) }}
+                            </span>
+                            @endif
+                        </td>
                         @if(auth()->user()->isAdmin())
                         <td>
                             <div style="font-weight:600;font-size:13px">{{ $a->user->name ?? '-' }}</div>
@@ -346,6 +403,15 @@ function ulangi() {
     document.getElementById('btnUlangi').style.display = 'none';
     document.getElementById('btnKamera').style.display = 'flex';
     updateBtn();
+}
+
+function updateCheckinLabel(selectEl) {
+    const opt = selectEl.options[selectEl.selectedIndex];
+    const lbl = opt ? opt.getAttribute('data-label') : '';
+    const textEl = document.getElementById('btnCheckinText');
+    if (textEl && lbl) {
+        textEl.textContent = 'CHECK IN — ' + lbl.toUpperCase();
+    }
 }
 
 function updateBtn() {
