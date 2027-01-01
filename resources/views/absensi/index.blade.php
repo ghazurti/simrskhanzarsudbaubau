@@ -166,7 +166,13 @@
                     </div>
                 </div>
 
-                @if($absensiHariIni?->check_in && $absensiHariIni?->check_out)
+                @if(!config('attendance.web_enabled', false))
+                <div style="text-align:center;padding:16px;background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;color:#92400e;font-size:13px;line-height:1.5">
+                    <i class="bi bi-phone-fill" style="font-size:26px;display:block;margin-bottom:6px;color:#d97706"></i>
+                    <div style="font-weight:700;margin-bottom:4px">Absensi Wajib Melalui Aplikasi Android</div>
+                    <div>Absensi melalui Web saat ini dinonaktifkan. Silakan lakukan Check-In dan Check-Out menggunakan <strong>Aplikasi Absensi RSUD Kota Baubau</strong> di HP Anda.</div>
+                </div>
+                @elseif($absensiHariIni?->check_in && $absensiHariIni?->check_out)
                 <div style="text-align:center;padding:14px;background:#f0fdf4;border-radius:10px;color:#16a34a;font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px">
                     <i class="bi bi-check-circle-fill"></i>
                     {{ $todayAbsensis->count() >= 2 ? '2 Shift absensi hari ini selesai!' : 'Absensi hari ini selesai!' }}

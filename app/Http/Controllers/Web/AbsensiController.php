@@ -76,7 +76,7 @@ class AbsensiController extends Controller
 
     public function checkIn(Request $request)
     {
-        if (!config('attendance.web_enabled', true)) {
+        if (!config('attendance.web_enabled', false)) {
             return $this->webError($request, 'Absensi melalui Web dinonaktifkan. Silakan gunakan aplikasi Android RSUD.');
         }
 
@@ -256,7 +256,7 @@ class AbsensiController extends Controller
 
     public function checkOut(Request $request)
     {
-        if (!config('attendance.web_enabled', true)) {
+        if (!config('attendance.web_enabled', false)) {
             return $this->webError($request, 'Absensi melalui Web dinonaktifkan. Silakan gunakan aplikasi Android RSUD.');
         }
 
