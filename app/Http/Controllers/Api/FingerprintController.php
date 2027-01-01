@@ -81,8 +81,8 @@ class FingerprintController extends Controller
         $shift = Shift::where('id', $user->shift_id)->first(); // Asumsi user punya default shift_id
         
         $status = 'hadir';
-        $toleransiShift = (int) config('attendance.toleransi_menit', 30);
-        $toleransiNormal = (int) config('attendance.toleransi_normal_menit', 30);
+        $toleransiShift = (int) config('attendance.toleransi_menit', 31);
+        $toleransiNormal = (int) config('attendance.toleransi_normal_menit', 31);
 
         if ($shift) {
             $jamMasuk = Carbon::parse($today . ' ' . $shift->jam_masuk);

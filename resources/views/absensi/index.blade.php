@@ -128,7 +128,7 @@
                 @elseif($user->jenis_absensi === 'normal')
                 @php
                     $jamKantor = config('attendance.jam_kantor')[$hariIni] ?? null;
-                    $toleransi = config('attendance.toleransi_menit', 15);
+                    $toleransi = config('attendance.toleransi_normal_menit', 31);
                     $batasTerlambat = $jamKantor ? \Carbon\Carbon::parse(\Carbon\Carbon::today()->toDateString() . ' ' . $jamKantor['masuk'])->addMinutes($toleransi)->format('H:i') : null;
                 @endphp
                 <div style="background:var(--primary-light);border-radius:9px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:var(--primary);font-weight:600;display:flex;align-items:center;gap:8px">

@@ -251,8 +251,8 @@ class SkorController extends Controller
             $hariKe = $a->tanggal->dayOfWeek;
             $jamKantorHari = config('attendance.jam_kantor')[$hariKe] ?? null;
             $toleransi = $a->shift
-                ? (int) config('attendance.toleransi_menit', 30)
-                : (int) config('attendance.toleransi_normal_menit', 30);
+                ? (int) config('attendance.toleransi_menit', 31)
+                : (int) config('attendance.toleransi_normal_menit', 31);
 
             $isOnCall = $a->shift && $a->shift->isOnCall();
 

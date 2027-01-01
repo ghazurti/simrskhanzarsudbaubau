@@ -18,10 +18,10 @@ return [
     'hari_libur' => [0, 6],
 
     // Toleransi keterlambatan pegawai Shift (menit)
-    'toleransi_menit' => (int) env('ABSENSI_TOLERANSI_MENIT', 30),
+    'toleransi_menit' => (int) env('ABSENSI_TOLERANSI_MENIT', 31),
 
-    // Toleransi keterlambatan pegawai Normal (07:30 + 30 menit = 08:00, lewat 08:00 baru terlambat)
-    'toleransi_normal_menit' => (int) env('ABSENSI_TOLERANSI_NORMAL_MENIT', 30),
+    // Toleransi keterlambatan pegawai Normal (07:30 + 31 menit = 08:01, sehingga 08:00:xx tidak terbaca terlambat)
+    'toleransi_normal_menit' => (int) env('ABSENSI_TOLERANSI_NORMAL_MENIT', 31),
 
     // Aktifkan/nonaktifkan absensi lewat Web browser (default true untuk mendukung pengguna iPhone/Web)
     'web_enabled' => env('ABSENSI_WEB_ENABLED', true),

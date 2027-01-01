@@ -207,8 +207,8 @@ class AbsensiController extends Controller
         }
 
         $status = 'hadir';
-        $toleransiShift = (int) config('attendance.toleransi_menit', 30);
-        $toleransiNormal = (int) config('attendance.toleransi_normal_menit', 30);
+        $toleransiShift = (int) config('attendance.toleransi_menit', 31);
+        $toleransiNormal = (int) config('attendance.toleransi_normal_menit', 31);
 
         if ($shift) {
             if (!$shift->isOnCall()) {
