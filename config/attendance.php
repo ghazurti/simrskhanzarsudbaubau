@@ -23,6 +23,12 @@ return [
     // Toleransi keterlambatan pegawai Normal (07:30 + 30 menit = 08:00, lewat 08:00 baru terlambat)
     'toleransi_normal_menit' => (int) env('ABSENSI_TOLERANSI_NORMAL_MENIT', 30),
 
+    // Aktifkan/nonaktifkan absensi lewat Web browser (default true; ubah ke false jika wajib APK)
+    'web_enabled' => env('ABSENSI_WEB_ENABLED', true),
+
+    // Daftar IP publik kantor yang diizinkan untuk absensi Web (pisahkan koma, kosong = semua IP)
+    'web_allowed_ips' => env('ABSENSI_WEB_ALLOWED_IPS', ''),
+
     // Aktifkan/nonaktifkan fitur kamera selfie di absensi web tanpa menghapus kodenya
     'web_camera_enabled' => env('ABSENSI_WEB_CAMERA', true),
 

@@ -344,27 +344,41 @@
 @push('scripts')
 <script>
 const webCameraEnabled = @json((bool) config('attendance.web_camera_enabled', true));
-let stream = null, capturedBlob = null, gpsLat = null, gpsLng = null;
+const csrfToken = @json(csrf_token());
+const checkinUrl = @json(route('absensi.checkin'));
+const checkoutUrl = @json(route('absensi.checkout'));
+let stream = null, capturedBlob = null, gpsLat = null, gpsLng = null, gpsAccuracy = null;
 
-navigator.geolocation.getCurrentPosition(pos => {
+function updateGpsBanner(pos) {
     gpsLat = pos.coords.latitude;
     gpsLng = pos.coords.longitude;
+    gpsAccuracy = pos.coords.accuracy;
     const jarak = hitungJarak(gpsLat, gpsLng, {{ config('attendance.latitude') }}, {{ config('attendance.longitude') }});
     const bar = document.getElementById('gpsBar');
-    document.getElementById('gpsSpinner').remove();
-    if (jarak <= {{ config('attendance.radius') }}) {
+    const spinner = document.getElementById('gpsSpinner');
+    if (spinner) spinner.remove();
+    if (!bar) return;
+    if (gpsAccuracy && gpsAccuracy > 100) {
+        bar.className = 'gps-bar err';
+        document.getElementById('gpsText').innerHTML = `<i class="bi bi-exclamation-triangle"></i> Akurasi GPS rendah (${Math.round(gpsAccuracy)} m) — pindah ke area terbuka`;
+    } else if (jarak <= {{ config('attendance.radius') }}) {
         bar.className = 'gps-bar ok';
-        document.getElementById('gpsText').innerHTML = `<i class="bi bi-geo-alt-fill"></i> Lokasi valid — ${Math.round(jarak)} meter dari Lokasi`;
+        document.getElementById('gpsText').innerHTML = `<i class="bi bi-geo-alt-fill"></i> Lokasi valid — ${Math.round(jarak)} m (akurasi ±${Math.round(gpsAccuracy || 0)} m)`;
     } else {
         bar.className = 'gps-bar err';
         document.getElementById('gpsText').innerHTML = `<i class="bi bi-geo-alt"></i> Di luar area absen — ${Math.round(jarak)} meter`;
     }
     updateBtn();
-}, () => {
-    document.getElementById('gpsSpinner').remove();
-    document.getElementById('gpsText').innerHTML = '<i class="bi bi-exclamation-circle"></i> GPS tidak tersedia';
-    document.getElementById('gpsBar').className = 'gps-bar err';
-}, { enableHighAccuracy: true });
+}
+
+navigator.geolocation.getCurrentPosition(updateGpsBanner, () => {
+    const spinner = document.getElementById('gpsSpinner');
+    if (spinner) spinner.remove();
+    const gpsText = document.getElementById('gpsText');
+    const gpsBar = document.getElementById('gpsBar');
+    if (gpsText) gpsText.innerHTML = '<i class="bi bi-exclamation-circle"></i> GPS tidak tersedia';
+    if (gpsBar) gpsBar.className = 'gps-bar err';
+}, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
 
 function startCamera() {
     navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }).then(s => {
@@ -381,17 +395,36 @@ function ambilFoto() {
     const v = document.getElementById('video');
     const c = document.createElement('canvas');
     c.width = v.videoWidth; c.height = v.videoHeight;
-    c.getContext('2d').drawImage(v, 0, 0);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(v, 0, 0);
+
+    // Cetak watermark tanggal, jam, dan koordinat pada foto selfie Web
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const waktuStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} WITA`;
+    const coordStr = (gpsLat && gpsLng)
+        ? `${gpsLat.toFixed(5)}, ${gpsLng.toFixed(5)} (±${Math.round(gpsAccuracy || 0)}m)`
+        : 'GPS aktif';
+    const barH = Math.max(44, Math.round(c.height * 0.11));
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+    ctx.fillRect(0, c.height - barH, c.width, barH);
+    ctx.fillStyle = '#ffffff';
+    const fontSize = Math.max(12, Math.round(c.width * 0.028));
+    ctx.font = `bold ${fontSize}px sans-serif`;
+    ctx.fillText(`RSUD BAUBAU • WEB • ${waktuStr}`, 10, c.height - barH + fontSize + 6);
+    ctx.font = `${Math.max(11, fontSize - 2)}px monospace`;
+    ctx.fillText(coordStr, 10, c.height - 8);
+
     c.toBlob(blob => {
         capturedBlob = blob;
-        document.getElementById('foto-preview').src = c.toDataURL('image/jpeg');
+        document.getElementById('foto-preview').src = c.toDataURL('image/jpeg', 0.85);
         document.getElementById('foto-preview').style.display = 'block';
         document.getElementById('cam-container').style.display = 'none';
         document.getElementById('btnAmbil').style.display = 'none';
         document.getElementById('btnUlangi').style.display = 'flex';
         if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
         updateBtn();
-    }, 'image/jpeg', 0.8);
+    }, 'image/jpeg', 0.85);
 }
 
 function ulangi() {
@@ -424,20 +457,55 @@ function updateBtn() {
 
 function submitAbsensi(type) {
     if (webCameraEnabled && !capturedBlob) { alert('Ambil foto selfie terlebih dahulu.'); return false; }
-    if (!gpsLat) { alert('GPS belum tersedia.'); return false; }
-    if (type === 'in') {
-        document.getElementById('latIn').value = gpsLat;
-        document.getElementById('lngIn').value = gpsLng;
-    } else {
-        document.getElementById('latOut').value = gpsLat;
-        document.getElementById('lngOut').value = gpsLng;
-    }
-    if (webCameraEnabled && capturedBlob) {
-        const file = new File([capturedBlob], 'foto.jpg', { type: 'image/jpeg' });
-        const dt = new DataTransfer(); dt.items.add(file);
-        document.getElementById(type === 'in' ? 'fotoIn' : 'fotoOut').files = dt.files;
-    }
-    return true;
+    const btn = document.getElementById(type === 'in' ? 'btnCheckin' : 'btnCheckout');
+    if (btn) btn.disabled = true;
+
+    // Ambil koordinat GPS segar tepat saat submit agar tidak bergantung pada nilai lama
+    navigator.geolocation.getCurrentPosition(pos => {
+        updateGpsBanner(pos);
+        if (pos.coords.accuracy && pos.coords.accuracy > 100) {
+            alert('Akurasi GPS terlalu rendah (' + Math.round(pos.coords.accuracy) + ' meter). Pindah ke area terbuka dan coba lagi.');
+            if (btn) btn.disabled = false;
+            return;
+        }
+        const form = document.getElementById(type === 'in' ? 'formCheckin' : 'formCheckout');
+        const fd = new FormData(form);
+        fd.set('latitude', pos.coords.latitude);
+        fd.set('longitude', pos.coords.longitude);
+        fd.set('accuracy', pos.coords.accuracy ?? '');
+        if (webCameraEnabled && capturedBlob) {
+            fd.set('foto', new File([capturedBlob], 'foto.jpg', { type: 'image/jpeg' }));
+        }
+        fetch(type === 'in' ? checkinUrl : checkoutUrl, {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrfToken, 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd,
+        }).then(async res => {
+            if (res.redirected) {
+                window.location.href = res.url;
+                return;
+            }
+            if (!res.ok) {
+                let msg = 'Gagal menyimpan absensi.';
+                try {
+                    const data = await res.json();
+                    if (data && data.message) msg = data.message;
+                } catch (_) {}
+                alert(msg);
+                if (btn) btn.disabled = false;
+                return;
+            }
+            window.location.reload();
+        }).catch(() => {
+            alert('Gagal terhubung ke server absensi.');
+            if (btn) btn.disabled = false;
+        });
+    }, () => {
+        alert('Gagal mendapatkan lokasi GPS segar. Pastikan GPS aktif.');
+        if (btn) btn.disabled = false;
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+
+    return false;
 }
 
 function hitungJarak(lat1,lon1,lat2,lon2) {

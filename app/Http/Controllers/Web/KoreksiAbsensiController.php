@@ -42,6 +42,17 @@ class KoreksiAbsensiController extends Controller
             'jam_keluar.required_without' => 'Isi minimal salah satu antara Jam Masuk atau Jam Keluar.',
         ]);
 
+        // Cegah pengajuan jam di masa depan untuk tanggal hari ini
+        if (Carbon::parse($request->tanggal)->isToday()) {
+            $now = Carbon::now();
+            if ($request->filled('jam_masuk') && Carbon::parse($request->tanggal . ' ' . $request->jam_masuk)->gt($now)) {
+                return back()->with('error', 'Jam Masuk tidak boleh melebihi waktu saat ini (' . $now->format('H:i') . ' WITA).')->withInput();
+            }
+            if ($request->filled('jam_keluar') && Carbon::parse($request->tanggal . ' ' . $request->jam_keluar)->gt($now)) {
+                return back()->with('error', 'Jam Keluar tidak boleh melebihi waktu saat ini (' . $now->format('H:i') . ' WITA).')->withInput();
+            }
+        }
+
         KoreksiAbsensi::create([
             'user_id' => auth()->id(),
             'tanggal' => $request->tanggal,

@@ -76,11 +76,20 @@ class AbsensiController extends Controller
 
     public function checkIn(Request $request)
     {
+        if (!config('attendance.web_enabled', true)) {
+            return $this->webError($request, 'Absensi melalui Web dinonaktifkan. Silakan gunakan aplikasi Android RSUD.');
+        }
+
+        if ($ipError = $this->checkAllowedWebIp($request)) {
+            return $ipError;
+        }
+
         $cameraEnabled = (bool) config('attendance.web_camera_enabled', true);
 
         $request->validate([
-            'latitude' => 'required|numeric',
-            'longitude' => 'required|numeric',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
+            'accuracy' => 'nullable|numeric|min:0',
             'shift_id' => 'nullable|exists:shifts,id',
             'foto' => ($cameraEnabled ? 'required' : 'nullable') . '|image|max:3072',
         ]);
@@ -163,9 +172,12 @@ class AbsensiController extends Controller
         );
 
         if (!$isOnCall) {
+            if ($request->filled('accuracy') && (float) $request->accuracy > 100) {
+                return $this->webError($request, 'Akurasi GPS terlalu rendah (' . round((float) $request->accuracy) . ' meter). Pindah ke area lebih terbuka dan coba lagi.');
+            }
             $jarak = $this->hitungJarak($request->latitude, $request->longitude, config("attendance.latitude"), config("attendance.longitude"));
             if ($jarak > config("attendance.radius")) {
-                return back()->with('error', 'Anda berada di luar area absen. Jarak: ' . round($jarak) . ' meter.');
+                return $this->webError($request, 'Anda berada di luar area absen. Jarak: ' . round($jarak) . ' meter.');
             }
         }
 
@@ -244,11 +256,20 @@ class AbsensiController extends Controller
 
     public function checkOut(Request $request)
     {
+        if (!config('attendance.web_enabled', true)) {
+            return $this->webError($request, 'Absensi melalui Web dinonaktifkan. Silakan gunakan aplikasi Android RSUD.');
+        }
+
+        if ($ipError = $this->checkAllowedWebIp($request)) {
+            return $ipError;
+        }
+
         $cameraEnabled = (bool) config('attendance.web_camera_enabled', true);
 
         $request->validate([
-            'latitude' => 'required|numeric',
-            'longitude' => 'required|numeric',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
+            'accuracy' => 'nullable|numeric|min:0',
             'foto' => ($cameraEnabled ? 'required' : 'nullable') . '|image|max:3072',
         ]);
 
@@ -310,9 +331,12 @@ class AbsensiController extends Controller
         );
 
         if (!$isOnCall) {
+            if ($request->filled('accuracy') && (float) $request->accuracy > 100) {
+                return $this->webError($request, 'Akurasi GPS terlalu rendah (' . round((float) $request->accuracy) . ' meter). Pindah ke area lebih terbuka dan coba lagi.');
+            }
             $jarak = $this->hitungJarak($request->latitude, $request->longitude, config("attendance.latitude"), config("attendance.longitude"));
             if ($jarak > config("attendance.radius")) {
-                return back()->with('error', 'Anda berada di luar area absen. Jarak: ' . round($jarak) . ' meter.');
+                return $this->webError($request, 'Anda berada di luar area absen. Jarak: ' . round($jarak) . ' meter.');
             }
         }
 
@@ -327,6 +351,27 @@ class AbsensiController extends Controller
         ]);
 
         return back()->with('success', 'Check-out berhasil! Terima kasih atas kerja keras Anda.');
+    }
+
+    private function checkAllowedWebIp(Request $request)
+    {
+        $raw = trim((string) config('attendance.web_allowed_ips', ''));
+        if ($raw === '') {
+            return null;
+        }
+        $allowed = array_values(array_filter(array_map('trim', explode(',', $raw))));
+        if (!empty($allowed) && !in_array($request->ip(), $allowed, true)) {
+            return $this->webError($request, 'Absensi Web hanya diizinkan dari jaringan WiFi RSUD (IP Anda: ' . $request->ip() . '). Gunakan aplikasi Android RSUD.');
+        }
+        return null;
+    }
+
+    private function webError(Request $request, string $message)
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message], 422);
+        }
+        return back()->with('error', $message);
     }
 
     private function hitungJarak($lat1, $lon1, $lat2, $lon2)
