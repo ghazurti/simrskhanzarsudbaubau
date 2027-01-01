@@ -68,6 +68,90 @@
         background: #fafafa;
         text-align: center;
     }
+
+    /* Filter Grid & Searchable Pegawai Picker */
+    .skor-filter-grid {
+        display: grid;
+        grid-template-columns: minmax(150px, 1fr) 150px minmax(240px, 1.6fr) 135px 95px auto;
+        gap: 12px;
+        align-items: end;
+    }
+    .skor-filter-grid .form-label {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--gray-600);
+        margin-bottom: 5px;
+        display: block;
+    }
+    .skor-filter-grid .form-control,
+    .skor-filter-grid .form-select {
+        height: 40px;
+        font-size: 13px;
+    }
+    .skor-filter-btn {
+        height: 40px;
+        padding: 0 18px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+    .pegawai-picker { position: relative; }
+    .pegawai-input-wrap { position: relative; display: flex; align-items: center; }
+    .pegawai-input-wrap .bi-search {
+        position: absolute; left: 11px; color: var(--gray-400); font-size: 13px; pointer-events: none;
+    }
+    .pegawai-input-wrap input {
+        padding-left: 32px !important;
+        padding-right: 32px !important;
+        width: 100%;
+    }
+    .pegawai-clear-btn {
+        position: absolute; right: 8px; width: 22px; height: 22px; border: none;
+        border-radius: 50%; background: var(--gray-100); color: var(--gray-500);
+        display: none; align-items: center; justify-content: center; cursor: pointer; font-size: 12px;
+    }
+    .pegawai-clear-btn:hover { background: #fee2e2; color: #dc2626; }
+    .pegawai-dropdown {
+        display: none;
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        background: #fff;
+        border: 1px solid var(--gray-200);
+        border-radius: 10px;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+        max-height: 280px;
+        overflow-y: auto;
+        z-index: 250;
+        padding: 4px;
+    }
+    .pegawai-dropdown.open { display: block; }
+    .pegawai-opt {
+        padding: 8px 10px;
+        border-radius: 7px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+        transition: background .12s;
+    }
+    .pegawai-opt:hover { background: var(--primary-light); }
+    .pegawai-opt.active { background: var(--primary); color: #fff; }
+    .pegawai-opt.active .po-sub { color: rgba(255,255,255,.85); }
+    .pegawai-opt .po-name { font-weight: 600; line-height: 1.25; }
+    .pegawai-opt .po-sub { font-size: 11px; color: var(--gray-400); }
+    .pegawai-empty { padding: 14px; text-align: center; font-size: 12.5px; color: var(--gray-400); }
+    @media(max-width:1100px) {
+        .skor-filter-grid { grid-template-columns: repeat(2, 1fr); }
+        .skor-filter-btn { grid-column: 1 / -1; justify-content: center; }
+    }
+    @media(max-width:600px) {
+        .skor-filter-grid { grid-template-columns: 1fr; }
+    }
 </style>
 @endpush
 
@@ -92,12 +176,12 @@
 </div>
 
 {{-- Filter --}}
-<div class="card" style="margin-bottom:20px">
-    <div class="card-body" style="padding:16px 20px">
-        <form style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+<div class="card" style="margin-bottom:20px;overflow:visible;position:relative;z-index:30">
+    <div class="card-body" style="padding:16px 20px;overflow:visible">
+        <form class="skor-filter-grid" id="formFilterSkor">
             <div>
-                <label class="form-label" style="font-size:12px">Unit</label>
-                <select name="unit" class="form-control form-select" style="min-width:180px" onchange="this.form.submit()">
+                <label class="form-label">Unit</label>
+                <select name="unit" class="form-control form-select" onchange="this.form.submit()">
                     <option value="">-- Semua Unit --</option>
                     @foreach($units as $u)
                     <option value="{{ $u }}" {{ $unit == $u ? 'selected' : '' }}>{{ $u }}</option>
@@ -105,28 +189,48 @@
                 </select>
             </div>
             <div>
-                <label class="form-label" style="font-size:12px">Jenis Jadwal</label>
-                <select name="jenis" class="form-control form-select" style="min-width:150px" onchange="this.form.submit()">
+                <label class="form-label">Jenis Jadwal</label>
+                <select name="jenis" class="form-control form-select" onchange="this.form.submit()">
                     <option value="">-- Semua Jenis --</option>
                     <option value="normal" {{ ($jenis ?? '') === 'normal' ? 'selected' : '' }}>Normal</option>
                     <option value="shift" {{ ($jenis ?? '') === 'shift' ? 'selected' : '' }}>Shift</option>
                     <option value="oncall" {{ ($jenis ?? '') === 'oncall' ? 'selected' : '' }}>On-Call</option>
                 </select>
             </div>
-            <div>
-                <label class="form-label" style="font-size:12px">Pegawai</label>
-                <select name="user_id" class="form-control form-select" style="min-width:220px">
-                    <option value="">-- Pilih Pegawai --</option>
+            <div class="pegawai-picker" id="skorPegawaiPicker">
+                <label class="form-label">Pegawai</label>
+                <input type="hidden" name="user_id" id="skorUserId" value="{{ $pegawai?->id ?? '' }}">
+                <div class="pegawai-input-wrap">
+                    <i class="bi bi-search"></i>
+                    <input type="text" id="skorPegawaiSearch" class="form-control"
+                        placeholder="Pilih Pegawai (ketik nama / NIP...)"
+                        value="{{ $pegawai ? $pegawai->name : '' }}"
+                        autocomplete="off">
+                    <button type="button" id="skorPegawaiClear" class="pegawai-clear-btn" title="Hapus pilihan pegawai"
+                        style="{{ $pegawai ? 'display:flex' : '' }}">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+                <div class="pegawai-dropdown" id="skorPegawaiDropdown">
                     @foreach($pegawais as $p)
-                    <option value="{{ $p->id }}" {{ $pegawai?->id == $p->id ? 'selected' : '' }}>
-                        {{ $p->name }} {{ $p->nip ? '('.$p->nip.')' : '' }}
-                    </option>
+                    <div class="pegawai-opt {{ $pegawai?->id == $p->id ? 'active' : '' }}"
+                        data-id="{{ $p->id }}"
+                        data-name="{{ $p->name }}"
+                        data-search="{{ strtolower($p->name . ' ' . ($p->nip ?? '') . ' ' . ($p->unit ?? '')) }}">
+                        <div>
+                            <div class="po-name">{{ $p->name }}</div>
+                            @if($p->unit || $p->nip)
+                            <div class="po-sub">{{ $p->unit ?? '-' }}{{ $p->nip ? ' • ' . $p->nip : '' }}</div>
+                            @endif
+                        </div>
+                    </div>
                     @endforeach
-                </select>
+                    <div class="pegawai-empty" id="skorPegawaiEmpty" style="display:none">Pegawai tidak ditemukan</div>
+                </div>
             </div>
             <div>
-                <label class="form-label" style="font-size:12px">Bulan</label>
-                <select name="bulan" class="form-control form-select" style="width:140px">
+                <label class="form-label">Bulan</label>
+                <select name="bulan" class="form-control form-select">
                     @for($i=1;$i<=12;$i++)
                     <option value="{{ $i }}" {{ $bulan==$i?'selected':'' }}>
                         {{ \Carbon\Carbon::create(null,$i)->locale('id')->isoFormat('MMMM') }}
@@ -135,14 +239,14 @@
                 </select>
             </div>
             <div>
-                <label class="form-label" style="font-size:12px">Tahun</label>
-                <select name="tahun" class="form-control form-select" style="width:100px">
+                <label class="form-label">Tahun</label>
+                <select name="tahun" class="form-control form-select">
                     @for($y=date('Y');$y>=date('Y')-2;$y--)
                     <option value="{{ $y }}" {{ $tahun==$y?'selected':'' }}>{{ $y }}</option>
                     @endfor
                 </select>
             </div>
-            <button type="submit" class="btn btn-primary" style="padding:10px 20px">
+            <button type="submit" class="btn btn-primary skor-filter-btn">
                 <i class="bi bi-calculator"></i> Hitung Skor
             </button>
         </form>
@@ -359,3 +463,78 @@
 </div>
 @endif
 @endsection
+
+@push('scripts')
+<script>
+(function initSkorPegawaiPicker() {
+    const picker = document.getElementById('skorPegawaiPicker');
+    const searchInput = document.getElementById('skorPegawaiSearch');
+    const hiddenInput = document.getElementById('skorUserId');
+    const dropdown = document.getElementById('skorPegawaiDropdown');
+    const clearBtn = document.getElementById('skorPegawaiClear');
+    const emptyEl = document.getElementById('skorPegawaiEmpty');
+    if (!picker || !searchInput || !hiddenInput || !dropdown) return;
+
+    const options = Array.from(dropdown.querySelectorAll('.pegawai-opt'));
+
+    function filterOptions(q) {
+        const term = (q || '').trim().toLowerCase();
+        let visible = 0;
+        options.forEach(opt => {
+            const hay = opt.getAttribute('data-search') || '';
+            const show = term === '' || hay.includes(term);
+            opt.style.display = show ? 'flex' : 'none';
+            if (show) visible++;
+        });
+        if (emptyEl) emptyEl.style.display = visible === 0 ? 'block' : 'none';
+    }
+
+    searchInput.addEventListener('focus', () => {
+        filterOptions('');
+        dropdown.classList.add('open');
+    });
+
+    searchInput.addEventListener('input', () => {
+        filterOptions(searchInput.value);
+        dropdown.classList.add('open');
+        if (searchInput.value.trim() === '') {
+            hiddenInput.value = '';
+            if (clearBtn) clearBtn.style.display = 'none';
+        }
+    });
+
+    options.forEach(opt => {
+        opt.addEventListener('click', () => {
+            const id = opt.getAttribute('data-id') || '';
+            const name = opt.getAttribute('data-name') || '';
+            hiddenInput.value = id;
+            searchInput.value = name;
+            options.forEach(o => o.classList.remove('active'));
+            opt.classList.add('active');
+            if (clearBtn) clearBtn.style.display = id ? 'flex' : 'none';
+            dropdown.classList.remove('open');
+        });
+    });
+
+    if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+            hiddenInput.value = '';
+            searchInput.value = '';
+            options.forEach(o => o.classList.remove('active'));
+            clearBtn.style.display = 'none';
+            searchInput.focus();
+        });
+    }
+
+    document.addEventListener('click', e => {
+        if (!picker.contains(e.target)) {
+            dropdown.classList.remove('open');
+        }
+    });
+
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') dropdown.classList.remove('open');
+    });
+})();
+</script>
+@endpush
