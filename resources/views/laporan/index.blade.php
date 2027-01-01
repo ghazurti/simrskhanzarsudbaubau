@@ -142,8 +142,8 @@
 
 @if(($mode ?? 'riwayat') === 'harian')
 {{-- Filter Harian --}}
-<div class="card" style="margin-bottom:20px">
-    <div class="card-body" style="padding:16px 20px">
+<div class="card" style="margin-bottom:20px;overflow:visible;position:relative;z-index:30">
+    <div class="card-body" style="padding:16px 20px;overflow:visible">
         <form style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
             <input type="hidden" name="mode" value="harian">
             <div>
@@ -344,8 +344,8 @@
 @php
     $selectedPegawai = $userId ? $pegawais->firstWhere('id', (int) $userId) : null;
 @endphp
-<div class="card" style="margin-bottom:20px">
-    <div class="card-body" style="padding:16px 20px">
+<div class="card" style="margin-bottom:20px;overflow:visible;position:relative;z-index:30">
+    <div class="card-body" style="padding:16px 20px;overflow:visible">
         <form class="filter-grid {{ $units->count() <= 1 ? 'no-unit' : '' }}" id="formFilterRiwayat">
             <div>
                 <label class="form-label">Bulan</label>
