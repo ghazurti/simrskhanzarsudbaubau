@@ -9,7 +9,98 @@
     .rs-icon { width:40px; height:40px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:18px; flex-shrink:0; }
     .rs-val { font-size:22px; font-weight:800; line-height:1; }
     .rs-label { font-size:11px; color:var(--gray-400); margin-top:3px; }
+    .filter-grid {
+        display: grid;
+        grid-template-columns: 145px 96px minmax(150px, 1fr) minmax(240px, 1.6fr) 135px auto;
+        gap: 12px;
+        align-items: end;
+    }
+    .filter-grid.no-unit {
+        grid-template-columns: 145px 96px minmax(240px, 1.8fr) 140px auto;
+    }
+    .filter-grid .form-label {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--gray-600);
+        margin-bottom: 5px;
+        display: block;
+    }
+    .filter-grid .form-control,
+    .filter-grid .form-select {
+        height: 40px;
+        font-size: 13px;
+    }
+    .filter-actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+    .filter-actions .btn {
+        height: 40px;
+        padding: 0 16px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+    }
+    /* Searchable Pegawai Picker */
+    .pegawai-picker { position: relative; }
+    .pegawai-input-wrap { position: relative; display: flex; align-items: center; }
+    .pegawai-input-wrap .bi-search {
+        position: absolute; left: 11px; color: var(--gray-400); font-size: 13px; pointer-events: none;
+    }
+    .pegawai-input-wrap input {
+        padding-left: 32px !important;
+        padding-right: 32px !important;
+        width: 100%;
+    }
+    .pegawai-clear-btn {
+        position: absolute; right: 8px; width: 22px; height: 22px; border: none;
+        border-radius: 50%; background: var(--gray-100); color: var(--gray-500);
+        display: none; align-items: center; justify-content: center; cursor: pointer; font-size: 12px;
+    }
+    .pegawai-clear-btn:hover { background: #fee2e2; color: #dc2626; }
+    .pegawai-dropdown {
+        display: none;
+        position: absolute;
+        top: calc(100% + 4px);
+        left: 0;
+        right: 0;
+        background: #fff;
+        border: 1px solid var(--gray-200);
+        border-radius: 10px;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+        max-height: 280px;
+        overflow-y: auto;
+        z-index: 250;
+        padding: 4px;
+    }
+    .pegawai-dropdown.open { display: block; }
+    .pegawai-opt {
+        padding: 8px 10px;
+        border-radius: 7px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+        transition: background .12s;
+    }
+    .pegawai-opt:hover { background: var(--primary-light); }
+    .pegawai-opt.active { background: var(--primary); color: #fff; }
+    .pegawai-opt.active .po-sub { color: rgba(255,255,255,.85); }
+    .pegawai-opt .po-name { font-weight: 600; line-height: 1.25; }
+    .pegawai-opt .po-sub { font-size: 11px; color: var(--gray-400); }
+    .pegawai-empty { padding: 14px; text-align: center; font-size: 12.5px; color: var(--gray-400); }
+    @media(max-width:1100px) {
+        .filter-grid, .filter-grid.no-unit { grid-template-columns: repeat(2, 1fr); }
+        .filter-actions { grid-column: 1 / -1; }
+    }
     @media(max-width:900px) { .rekap-stat { grid-template-columns:repeat(2,1fr); } }
+    @media(max-width:600px) {
+        .filter-grid, .filter-grid.no-unit { grid-template-columns: 1fr; }
+    }
 </style>
 @endpush
 
@@ -250,12 +341,15 @@
 
 @else
 {{-- Filter --}}
+@php
+    $selectedPegawai = $userId ? $pegawais->firstWhere('id', (int) $userId) : null;
+@endphp
 <div class="card" style="margin-bottom:20px">
     <div class="card-body" style="padding:16px 20px">
-        <form style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+        <form class="filter-grid {{ $units->count() <= 1 ? 'no-unit' : '' }}" id="formFilterRiwayat">
             <div>
-                <label class="form-label" style="font-size:12px">Bulan</label>
-                <select name="bulan" class="form-control form-select" style="width:140px">
+                <label class="form-label">Bulan</label>
+                <select name="bulan" class="form-control form-select">
                     @for($i=1;$i<=12;$i++)
                     <option value="{{ $i }}" {{ $bulan==$i?'selected':'' }}>
                         {{ \Carbon\Carbon::create(null,$i)->locale('id')->isoFormat('MMMM') }}
@@ -264,16 +358,16 @@
                 </select>
             </div>
             <div>
-                <label class="form-label" style="font-size:12px">Tahun</label>
-                <select name="tahun" class="form-control form-select" style="width:100px">
+                <label class="form-label">Tahun</label>
+                <select name="tahun" class="form-control form-select">
                     @for($y=date('Y');$y>=date('Y')-2;$y--)
                     <option value="{{ $y }}" {{ $tahun==$y?'selected':'' }}>{{ $y }}</option>
                     @endfor
                 </select>
             </div>
             @if($units->count() > 1)
-            <div style="min-width:160px">
-                <label class="form-label" style="font-size:12px">Unit</label>
+            <div>
+                <label class="form-label">Unit</label>
                 <select name="unit" class="form-control form-select">
                     <option value="">Semua Unit</option>
                     @foreach($units as $u)
@@ -282,29 +376,59 @@
                 </select>
             </div>
             @endif
-            <div style="flex:1;min-width:180px">
-                <label class="form-label" style="font-size:12px">Pegawai</label>
-                <select name="user_id" class="form-control form-select">
-                    <option value="">Semua Pegawai</option>
+            <div class="pegawai-picker" id="pegawaiPicker">
+                <label class="form-label">Pegawai</label>
+                <input type="hidden" name="user_id" id="filterUserId" value="{{ $userId ?? '' }}">
+                <div class="pegawai-input-wrap">
+                    <i class="bi bi-search"></i>
+                    <input type="text" id="filterPegawaiSearch" class="form-control"
+                        placeholder="Semua Pegawai (ketik nama / NIP...)"
+                        value="{{ $selectedPegawai ? $selectedPegawai->name : '' }}"
+                        autocomplete="off">
+                    <button type="button" id="pegawaiClearBtn" class="pegawai-clear-btn" title="Hapus pilihan pegawai"
+                        style="{{ $selectedPegawai ? 'display:flex' : '' }}">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+                <div class="pegawai-dropdown" id="pegawaiDropdown">
+                    <div class="pegawai-opt {{ !$userId ? 'active' : '' }}" data-id="" data-name="" data-search="semua pegawai">
+                        <div>
+                            <div class="po-name">Semua Pegawai</div>
+                            <div class="po-sub">Tampilkan seluruh pegawai</div>
+                        </div>
+                    </div>
                     @foreach($pegawais as $p)
-                    <option value="{{ $p->id }}" {{ $userId==$p->id?'selected':'' }}>{{ $p->name }}</option>
+                    <div class="pegawai-opt {{ (string)$userId === (string)$p->id ? 'active' : '' }}"
+                        data-id="{{ $p->id }}"
+                        data-name="{{ $p->name }}"
+                        data-search="{{ strtolower($p->name . ' ' . ($p->nip ?? '') . ' ' . ($p->unit ?? '')) }}">
+                        <div>
+                            <div class="po-name">{{ $p->name }}</div>
+                            @if($p->unit || $p->nip)
+                            <div class="po-sub">{{ $p->unit ?? '-' }}{{ $p->nip ? ' • ' . $p->nip : '' }}</div>
+                            @endif
+                        </div>
+                    </div>
                     @endforeach
-                </select>
+                    <div class="pegawai-empty" id="pegawaiEmpty" style="display:none">Pegawai tidak ditemukan</div>
+                </div>
             </div>
-            <div style="min-width:140px">
-                <label class="form-label" style="font-size:12px">Foto Selfie</label>
+            <div>
+                <label class="form-label">Foto Selfie</label>
                 <select name="foto" class="form-control form-select">
                     <option value="">Semua</option>
                     <option value="ada" {{ ($foto ?? '')==='ada'?'selected':'' }}>Ada Foto</option>
                     <option value="tidak" {{ ($foto ?? '')==='tidak'?'selected':'' }}>Tanpa Foto</option>
                 </select>
             </div>
-            <button type="submit" class="btn btn-primary" style="padding:10px 20px">
-                <i class="bi bi-funnel"></i> Filter
-            </button>
-            @if(request()->hasAny(['bulan','tahun','user_id','unit','foto']))
-            <a href="{{ route('laporan.index') }}" class="btn btn-outline" style="padding:10px 16px">Reset</a>
-            @endif
+            <div class="filter-actions">
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-funnel"></i> Filter
+                </button>
+                @if(request()->hasAny(['bulan','tahun','user_id','unit','foto']))
+                <a href="{{ route('laporan.index') }}" class="btn btn-outline">Reset</a>
+                @endif
+            </div>
         </form>
     </div>
 </div>
@@ -603,6 +727,81 @@ function cekPilihanMassal() {
     }
     return confirm('Simpan koreksi massal untuk ' + n + ' pegawai terpilih?');
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { tutupFoto(); tutupKoreksi(); } });
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+        tutupFoto();
+        tutupKoreksi();
+        const dd = document.getElementById('pegawaiDropdown');
+        if (dd) dd.classList.remove('open');
+    }
+});
+
+// Searchable Pegawai Picker
+(function initPegawaiPicker() {
+    const picker = document.getElementById('pegawaiPicker');
+    const searchInput = document.getElementById('filterPegawaiSearch');
+    const hiddenInput = document.getElementById('filterUserId');
+    const dropdown = document.getElementById('pegawaiDropdown');
+    const clearBtn = document.getElementById('pegawaiClearBtn');
+    const emptyEl = document.getElementById('pegawaiEmpty');
+    if (!picker || !searchInput || !hiddenInput || !dropdown) return;
+
+    const options = Array.from(dropdown.querySelectorAll('.pegawai-opt'));
+
+    function filterOptions(q) {
+        const term = (q || '').trim().toLowerCase();
+        let visible = 0;
+        options.forEach(opt => {
+            const hay = opt.getAttribute('data-search') || '';
+            const show = term === '' || hay.includes(term);
+            opt.style.display = show ? 'flex' : 'none';
+            if (show) visible++;
+        });
+        if (emptyEl) emptyEl.style.display = visible === 0 ? 'block' : 'none';
+    }
+
+    searchInput.addEventListener('focus', () => {
+        filterOptions('');
+        dropdown.classList.add('open');
+    });
+
+    searchInput.addEventListener('input', () => {
+        filterOptions(searchInput.value);
+        dropdown.classList.add('open');
+        if (searchInput.value.trim() === '') {
+            hiddenInput.value = '';
+            if (clearBtn) clearBtn.style.display = 'none';
+        }
+    });
+
+    options.forEach(opt => {
+        opt.addEventListener('click', () => {
+            const id = opt.getAttribute('data-id') || '';
+            const name = opt.getAttribute('data-name') || '';
+            hiddenInput.value = id;
+            searchInput.value = name;
+            options.forEach(o => o.classList.remove('active'));
+            opt.classList.add('active');
+            if (clearBtn) clearBtn.style.display = id ? 'flex' : 'none';
+            dropdown.classList.remove('open');
+        });
+    });
+
+    if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+            hiddenInput.value = '';
+            searchInput.value = '';
+            options.forEach(o => o.classList.toggle('active', (o.getAttribute('data-id') || '') === ''));
+            clearBtn.style.display = 'none';
+            searchInput.focus();
+        });
+    }
+
+    document.addEventListener('click', e => {
+        if (!picker.contains(e.target)) {
+            dropdown.classList.remove('open');
+        }
+    });
+})();
 </script>
 @endpush

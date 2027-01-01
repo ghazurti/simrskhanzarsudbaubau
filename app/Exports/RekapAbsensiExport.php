@@ -2,7 +2,6 @@
 
 namespace App\Exports;
 
-use App\Models\Lembur;
 use App\Models\User;
 use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\FromArray;
@@ -45,11 +44,6 @@ class RekapAbsensiExport implements FromArray, WithHeadings, WithTitle, WithStyl
             $izin   = ($stats['izin']      ?? collect())->count();
             $sakit  = ($stats['sakit']     ?? collect())->count();
             $alpha  = ($stats['alpha']     ?? collect())->count();
-            $lembur = Lembur::where('user_id', $u->id)
-                ->whereMonth('tanggal', $this->bulan)
-                ->whereYear('tanggal', $this->tahun)
-                ->where('status', 'approved')
-                ->count();
 
             $rows[] = [
                 $i + 1,
@@ -61,7 +55,6 @@ class RekapAbsensiExport implements FromArray, WithHeadings, WithTitle, WithStyl
                 $izin,
                 $sakit,
                 $alpha,
-                $lembur,
             ];
         }
 
@@ -75,7 +68,7 @@ class RekapAbsensiExport implements FromArray, WithHeadings, WithTitle, WithStyl
             ['REKAPITULASI ABSENSI PEGAWAI'],
             [($this->unit ? 'Unit: ' . $this->unit . ' | ' : '') . 'Periode: ' . $namaBulan],
             [],
-            ['No', 'Nama Pegawai', 'NIP', 'Unit/Bagian', 'Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpha', 'Lembur'],
+            ['No', 'Nama Pegawai', 'NIP', 'Unit/Bagian', 'Hadir', 'Terlambat', 'Izin', 'Sakit', 'Alpha'],
         ];
     }
 
@@ -86,9 +79,9 @@ class RekapAbsensiExport implements FromArray, WithHeadings, WithTitle, WithStyl
 
     public function styles(Worksheet $sheet): array
     {
-        $sheet->mergeCells('A1:J1');
-        $sheet->mergeCells('A2:J2');
-        $sheet->mergeCells('A3:J3');
+        $sheet->mergeCells('A1:I1');
+        $sheet->mergeCells('A2:I2');
+        $sheet->mergeCells('A3:I3');
 
         return [
             1 => [
@@ -122,7 +115,6 @@ class RekapAbsensiExport implements FromArray, WithHeadings, WithTitle, WithStyl
             'G' => 8,
             'H' => 8,
             'I' => 8,
-            'J' => 8,
         ];
     }
 }

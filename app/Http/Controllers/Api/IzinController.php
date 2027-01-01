@@ -30,7 +30,7 @@ class IzinController extends Controller
         $request->validate([
             'tanggal_mulai' => 'required|date',
             'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
-            'jenis' => 'required|in:izin,sakit,cuti',
+            'jenis' => 'required|in:izin,sakit,cuti,perjalanan_dinas',
             'keterangan' => 'required|string',
             'file_pendukung' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:2048',
         ]);

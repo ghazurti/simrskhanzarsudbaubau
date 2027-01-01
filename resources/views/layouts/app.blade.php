@@ -480,13 +480,6 @@
         </div>
 
         <div class="nav-item">
-            <a href="{{ route('lembur.index') }}" class="nav-link {{ request()->routeIs('lembur.*') ? 'active' : '' }}">
-                <i class="bi bi-alarm"></i>
-                Pengajuan Lembur
-            </a>
-        </div>
-
-        <div class="nav-item">
             <a href="{{ route('koreksi.index') }}" class="nav-link {{ request()->routeIs('koreksi.*') ? 'active' : '' }}">
                 <i class="bi bi-pencil-square"></i>
                 Koreksi Absensi
@@ -515,13 +508,6 @@
             <a href="{{ route('izin.index') }}" class="nav-link {{ request()->routeIs('izin.*') ? 'active' : '' }}">
                 <i class="bi bi-check2-square"></i>
                 Persetujuan Cuti
-            </a>
-        </div>
-
-        <div class="nav-item">
-            <a href="{{ route('lembur.index') }}" class="nav-link {{ request()->routeIs('lembur.*') ? 'active' : '' }}">
-                <i class="bi bi-alarm-fill"></i>
-                Persetujuan Lembur
             </a>
         </div>
 

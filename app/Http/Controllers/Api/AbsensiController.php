@@ -43,11 +43,43 @@ class AbsensiController extends Controller
 
         $absensis = $query->orderBy('tanggal', 'desc')->orderBy('id', 'desc')->get();
 
+        // Dukungan pergantian bulan untuk Shift Malam lintas hari (mis. 31 Des 18:00 -> 1 Jan 08:00):
+        // Jika sedang melihat bulan berjalan di tanggal 1 sebelum jam 14:00, sertakan shift malam kemarin
+        // yang masih terbuka (belum check-out) agar APK Flutter langsung mendeteksi tombol ABSEN PULANG.
+        $targetUserId = (!$user->isAdmin()) ? $user->id : ($request->filled('user_id') ? (int) $request->user_id : null);
+        if (
+            $targetUserId
+            && $request->filled('bulan')
+            && $request->filled('tahun')
+            && (int) $request->bulan === Carbon::now()->month
+            && (int) $request->tahun === Carbon::now()->year
+            && Carbon::now()->day === 1
+            && Carbon::now()->hour < 14
+        ) {
+            $yesterday = Carbon::yesterday()->toDateString();
+            $yesterdayOpen = Absensi::with('user', 'shift')
+                ->where('user_id', $targetUserId)
+                ->whereDate('tanggal', $yesterday)
+                ->whereNotNull('check_in')
+                ->whereNull('check_out')
+                ->orderBy('id', 'desc')
+                ->first();
+
+            if ($yesterdayOpen && $yesterdayOpen->shift && !$absensis->contains('id', $yesterdayOpen->id)) {
+                $s = $yesterdayOpen->shift;
+                $isOvernight = $s->jenis_shift === 'malam'
+                    || $s->jam_keluar <= $s->jam_masuk
+                    || $this->isOnCallShift($s, $yesterdayOpen->user);
+                if ($isOvernight) {
+                    $absensis->push($yesterdayOpen);
+                }
+            }
+        }
+
         // Kompatibilitas 2 shift/hari untuk APK Flutter lama (.firstOrNull) tanpa rebuild:
         // Jika klien baru mengirim include_all_today=1, kembalikan seluruh baris hari ini apa adanya.
         // Jika klien lama tidak mengirim parameter tersebut dan seluruh absensi hari ini sudah check-out
         // tetapi masih ada jadwal shift ke-2 hari ini yang belum diabsen, tahan sementara baris selesai hari ini.
-        $targetUserId = (!$user->isAdmin()) ? $user->id : ($request->filled('user_id') ? (int) $request->user_id : null);
         if ($targetUserId && !$request->boolean('include_all_today')) {
             $today = Carbon::today()->toDateString();
             $todayRows = $absensis->filter(function (Absensi $a) use ($today) {
@@ -129,6 +161,39 @@ class AbsensiController extends Controller
                 ->orderBy('id')
                 ->first();
         }
+
+        // Dukungan Check-In Shift Malam lintas hari lewat tengah malam (00:00 - 11:59):
+        // Jika hari ini tidak ada shift tetapi ada Shift Malam kemarin yang belum dipakai absen dan masih dalam jamnya
+        $absensiDate = $today;
+        if (!$shift && $completedToday->isEmpty() && Carbon::now()->hour < 12) {
+            $yesterday = Carbon::yesterday()->toDateString();
+            $usedYesterdayIds = Absensi::where('user_id', $user->id)
+                ->whereDate('tanggal', $yesterday)
+                ->whereNotNull('check_in')
+                ->pluck('shift_id')
+                ->filter()
+                ->values()
+                ->all();
+
+            $yesterdayNight = Shift::where('user_id', $user->id)
+                ->whereDate('tanggal', $yesterday)
+                ->when(!empty($usedYesterdayIds), fn($q) => $q->whereNotIn('id', $usedYesterdayIds))
+                ->orderBy('id', 'desc')
+                ->get()
+                ->first(function (Shift $s) use ($yesterday) {
+                    $isOvernight = $s->jenis_shift === 'malam' || $s->jam_keluar <= $s->jam_masuk;
+                    if (!$isOvernight) {
+                        return false;
+                    }
+                    $jamKeluar = Carbon::parse($yesterday . ' ' . $s->jam_keluar)->addDay();
+                    return Carbon::now()->lte($jamKeluar);
+                });
+
+            if ($yesterdayNight) {
+                $shift = $yesterdayNight;
+                $absensiDate = $yesterday;
+            }
+        }
         $isOnCall = $this->isOnCallShift($shift, $user);
 
         if ($securityError = $this->validateLocationSecurity($request, 'check_in', !$isOnCall)) {
@@ -172,7 +237,7 @@ class AbsensiController extends Controller
 
         if ($shift) {
             if (!$shift->isOnCall()) {
-                $jamMasuk = Carbon::parse($today . ' ' . $shift->jam_masuk);
+                $jamMasuk = Carbon::parse($absensiDate . ' ' . $shift->jam_masuk);
                 if (Carbon::now()->gt($jamMasuk->addMinutes($toleransiShift))) {
                     $status = 'terlambat';
                 }
@@ -187,7 +252,9 @@ class AbsensiController extends Controller
         }
 
         // Jika ada baris draf tanpa check_in (misal belum diisi) untuk shift ini, perbarui; selain itu buat baris baru agar Shift 1 tidak tertimpa
-        $draftRow = $todayAbsensis->first(fn(Absensi $a) => !$a->check_in && ($a->shift_id === $shift?->id || $a->shift_id === null));
+        $draftRow = $absensiDate === $today
+            ? $todayAbsensis->first(fn(Absensi $a) => !$a->check_in && ($a->shift_id === $shift?->id || $a->shift_id === null))
+            : null;
         if ($draftRow) {
             $draftRow->update([
                 'shift_id' => $shift?->id,
@@ -201,7 +268,7 @@ class AbsensiController extends Controller
         } else {
             $absensi = Absensi::create([
                 'user_id' => $user->id,
-                'tanggal' => $today,
+                'tanggal' => $absensiDate,
                 'shift_id' => $shift?->id,
                 'check_in' => Carbon::now(),
                 'foto_check_in' => $fotoPath,
@@ -237,7 +304,7 @@ class AbsensiController extends Controller
             ->first();
 
         // Dukungan Shift Malam lintas hari: bila hari ini belum ada yang terbuka, cek shift malam kemarin yang belum check-out
-        if (!$absensi && Carbon::now()->hour < 12) {
+        if (!$absensi && Carbon::now()->hour < 14) {
             $yesterday = Carbon::yesterday()->toDateString();
             $absensiKemarin = Absensi::with('shift')
                 ->where('user_id', $user->id)

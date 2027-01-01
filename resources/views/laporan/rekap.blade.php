@@ -56,7 +56,6 @@
                     <th rowspan="2" style="vertical-align:middle">Nama Pegawai</th>
                     <th rowspan="2" style="vertical-align:middle">Unit/Bagian</th>
                     <th colspan="5" style="text-align:center; background:var(--gray-50)">Status Kehadiran</th>
-                    <th rowspan="2" style="text-align:center; vertical-align:middle">Lembur</th>
                 </tr>
                 <tr style="font-size:11px; background:var(--gray-50)">
                     <th style="text-align:center; color:#16a34a">Hadir</th>
@@ -75,12 +74,6 @@
                     $izin = ($stats['izin'] ?? collect())->count();
                     $sakit = ($stats['sakit'] ?? collect())->count();
                     $alpha = ($stats['alpha'] ?? collect())->count();
-                    
-                    $totalLembur = \App\Models\Lembur::where('user_id', $u->id)
-                        ->whereMonth('tanggal', $bulan)
-                        ->whereYear('tanggal', $tahun)
-                        ->where('status', 'approved')
-                        ->count();
                 @endphp
                 <tr>
                     <td style="text-align:center">{{ $i + 1 }}</td>
@@ -98,11 +91,6 @@
                     <td style="text-align:center; font-weight:700; color:#2563eb">{{ $izin }}</td>
                     <td style="text-align:center; font-weight:700; color:#9333ea">{{ $sakit }}</td>
                     <td style="text-align:center; font-weight:700; color:#dc2626">{{ $alpha }}</td>
-                    <td style="text-align:center">
-                        <span class="badge" style="background:var(--primary-light); color:var(--primary)">
-                            {{ $totalLembur }}x
-                        </span>
-                    </td>
                 </tr>
                 @endforeach
             </tbody>

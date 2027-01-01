@@ -39,6 +39,7 @@
                         <option value="cuti" {{ $defaultJenis=='cuti'?'selected':'' }}>🌴 Cuti</option>
                         <option value="izin" {{ $defaultJenis=='izin'?'selected':'' }}>📋 Izin</option>
                         <option value="sakit" {{ $defaultJenis=='sakit'?'selected':'' }}>🏥 Sakit</option>
+                        <option value="perjalanan_dinas" {{ $defaultJenis=='perjalanan_dinas'?'selected':'' }}>✈️ Perjalanan Dinas</option>
                     </select>
                 </div>
                 <div class="form-group">
@@ -97,8 +98,13 @@
                     @forelse($izins as $izin)
                     @php
                         $durasi = \Carbon\Carbon::parse($izin->tanggal_mulai)->diffInDays(\Carbon\Carbon::parse($izin->tanggal_selesai)) + 1;
-                        $jenisMap = ['izin'=>['#eff6ff','#1d4ed8'], 'sakit'=>['#fef2f2','#dc2626'], 'cuti'=>['#f0fdf4','#16a34a']];
-                        $jc = $jenisMap[$izin->jenis] ?? ['#f3f4f6','#374151'];
+                        $jenisMap = [
+                            'izin' => ['#eff6ff', '#1d4ed8', 'IZIN'],
+                            'sakit' => ['#fef2f2', '#dc2626', 'SAKIT'],
+                            'cuti' => ['#f0fdf4', '#16a34a', 'CUTI'],
+                            'perjalanan_dinas' => ['#ecfeff', '#0e7490', 'PERJALANAN DINAS'],
+                        ];
+                        $jc = $jenisMap[$izin->jenis] ?? ['#f3f4f6', '#374151', strtoupper(str_replace('_', ' ', $izin->jenis))];
                         
                         $statusMap = [
                             'pending'  => ['#fffbeb', '#92400e', 'Menunggu'],
@@ -117,7 +123,7 @@
                         <td>
                             <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
                                 <span style="padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;background:{{ $jc[0] }};color:{{ $jc[1] }}">
-                                    {{ strtoupper($izin->jenis) }}
+                                    {{ $jc[2] }}
                                 </span>
                                 <span style="font-size:12px;font-weight:600;color:var(--gray-500)">{{ $durasi }} Hari</span>
                             </div>
