@@ -222,6 +222,30 @@ class LaporanController extends Controller
         return back()->with('success', "Berhasil mengoreksi absensi {$count} pegawai untuk tanggal " . Carbon::parse($tanggal)->format('d/m/Y') . '.');
     }
 
+    public function resetCheckOut(Absensi $absensi)
+    {
+        $authUser = auth()->user();
+        $absensi->load('user');
+
+        if ($authUser->isKepalaUnit() && $absensi->user?->unit !== $authUser->unit) {
+            abort(403, 'Anda hanya dapat mereset absen pulang pegawai di unit Anda.');
+        }
+
+        if (!$absensi->check_out) {
+            return back()->with('info', 'Absen pulang pegawai ini memang masih kosong.');
+        }
+
+        $absensi->update([
+            'check_out' => null,
+            'foto_check_out' => null,
+            'latitude_out' => null,
+            'longitude_out' => null,
+        ]);
+
+        $tglFmt = Carbon::parse($absensi->tanggal)->format('d/m/Y');
+        return back()->with('success', 'Absen pulang ' . ($absensi->user->name ?? 'pegawai') . " tanggal {$tglFmt} berhasil di-reset. Pegawai dapat absen pulang kembali.");
+    }
+
     public function export(Request $request)
     {
         $bulan    = (int) $request->get('bulan', Carbon::now()->month);

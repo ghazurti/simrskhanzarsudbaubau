@@ -69,6 +69,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/laporan', [LaporanController::class, 'index'])->name('laporan.index');
         Route::post('/laporan/koreksi', [LaporanController::class, 'koreksiManual'])->name('laporan.koreksi');
         Route::post('/laporan/koreksi-massal', [LaporanController::class, 'koreksiMassal'])->name('laporan.koreksi_massal');
+        Route::post('/laporan/{absensi}/reset-checkout', [LaporanController::class, 'resetCheckOut'])->name('laporan.reset_checkout');
         Route::get('/laporan/export', [LaporanController::class, 'export'])->name('laporan.export');
         Route::get('/laporan/rekap', [LaporanController::class, 'rekap'])->name('laporan.rekap');
         Route::get('/laporan/rekap/export', [LaporanController::class, 'exportRekap'])->name('laporan.export_rekap');
@@ -89,6 +90,7 @@ Route::middleware(['auth'])->group(function () {
 
         // Persetujuan Koreksi Absensi
         Route::post('/koreksi/{koreksi}/approve', [\App\Http\Controllers\Web\KoreksiAbsensiController::class, 'approve'])->name('koreksi.approve');
+        Route::post('/koreksi/{koreksi}/reset-checkout', [\App\Http\Controllers\Web\KoreksiAbsensiController::class, 'resetCheckOut'])->name('koreksi.reset_checkout');
         Route::post('/koreksi/{koreksi}/reject', [\App\Http\Controllers\Web\KoreksiAbsensiController::class, 'reject'])->name('koreksi.reject');
         // Audit Log
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit.logs');

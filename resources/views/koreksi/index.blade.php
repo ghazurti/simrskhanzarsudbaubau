@@ -112,18 +112,34 @@
                             @endif
                         </td>
                         <td>
-                            <div style="display:flex; gap:6px">
+                            <div style="display:flex; gap:6px; flex-wrap:wrap">
                                 @if(auth()->user()->isAdmin() && $k->status == 'pending')
                                     <form action="{{ route('koreksi.approve', $k) }}" method="POST">
                                         @csrf
-                                        <button class="btn btn-icon" style="background:#dcfce7; color:#166534" title="Setujui">
+                                        <button class="btn btn-icon" style="background:#dcfce7; color:#166534" title="Setujui Koreksi">
                                             <i class="bi bi-check-lg"></i>
+                                        </button>
+                                    </form>
+                                    <form action="{{ route('koreksi.approve', $k) }}" method="POST"
+                                        onsubmit="return confirm('Setujui koreksi ini sekaligus RESET absen pulang {{ addslashes($k->user->name ?? 'pegawai') }} agar bisa absen pulang lagi?')">
+                                        @csrf
+                                        <input type="hidden" name="reset_checkout" value="1">
+                                        <button class="btn btn-sm" style="background:#fef3c7; color:#92400e; border:1px solid #fcd34d; padding:4px 9px; font-size:11.5px; font-weight:700" title="Setujui & Reset Absen Pulang">
+                                            <i class="bi bi-arrow-counterclockwise"></i> Setujui &amp; Reset Pulang
                                         </button>
                                     </form>
                                     <button class="btn btn-icon" style="background:#fef2f2; color:#dc2626" 
                                         onclick="openRejectModal({{ $k->id }})" title="Tolak">
                                         <i class="bi bi-x-lg"></i>
                                     </button>
+                                @elseif(auth()->user()->isAdmin() && $k->status == 'approved')
+                                    <form action="{{ route('koreksi.reset_checkout', $k) }}" method="POST"
+                                        onsubmit="return confirm('Reset hanya absen pulang {{ addslashes($k->user->name ?? 'pegawai') }} tanggal {{ $k->tanggal->format('d/m/Y') }} agar bisa absen pulang kembali?')">
+                                        @csrf
+                                        <button class="btn btn-sm" style="background:#fff7ed; color:#c2410c; border:1px solid #fed7aa; padding:4px 9px; font-size:11.5px; font-weight:600" title="Reset hanya absen pulang (check-in tetap aman)">
+                                            <i class="bi bi-arrow-counterclockwise"></i> Reset Pulang
+                                        </button>
+                                    </form>
                                 @endif
 
                                 @if(!auth()->user()->isAdmin() && $k->status == 'pending')

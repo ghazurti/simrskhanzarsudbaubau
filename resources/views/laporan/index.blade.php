@@ -320,12 +320,23 @@
                         </td>
                         <td style="font-size:12px;color:var(--gray-500);max-width:220px">{{ $a->keterangan ?? ($a?->shift?->keterangan ?? '-') }}</td>
                         <td style="text-align:center;white-space:nowrap">
-                            <button type="button"
-                                onclick="bukaKoreksiRow({{ $u->id }}, '{{ $tanggal }}', '{{ $jamIn ?: '07:30' }}', '{{ $jamOut ?: '16:00' }}', '{{ $a->status ?? 'hadir' }}', '{{ addslashes($u->name) }}')"
-                                class="btn btn-outline btn-sm"
-                                style="font-size:12px;padding:5px 10px;border-color:{{ !$a ? '#dc2626' : '#cbd5e1' }};color:{{ !$a ? '#dc2626' : 'inherit' }}">
-                                <i class="bi bi-pencil-square"></i> {{ !$a ? 'Input Absen' : 'Koreksi' }}
-                            </button>
+                            <div style="display:inline-flex;gap:6px;align-items:center">
+                                <button type="button"
+                                    onclick="bukaKoreksiRow({{ $u->id }}, '{{ $tanggal }}', '{{ $jamIn ?: '07:30' }}', '{{ $jamOut ?: '16:00' }}', '{{ $a->status ?? 'hadir' }}', '{{ addslashes($u->name) }}')"
+                                    class="btn btn-outline btn-sm"
+                                    style="font-size:12px;padding:5px 10px;border-color:{{ !$a ? '#dc2626' : '#cbd5e1' }};color:{{ !$a ? '#dc2626' : 'inherit' }}">
+                                    <i class="bi bi-pencil-square"></i> {{ !$a ? 'Input Absen' : 'Koreksi' }}
+                                </button>
+                                @if($a && $a->check_in && $a->check_out)
+                                <button type="button"
+                                    onclick="resetPulangAbsensi({{ $a->id }}, '{{ addslashes($u->name) }}', '{{ \Carbon\Carbon::parse($tanggal)->format('d/m/Y') }}')"
+                                    class="btn btn-sm"
+                                    style="font-size:11.5px;padding:5px 9px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;font-weight:600"
+                                    title="Reset hanya absen pulang (jam masuk tetap aman)">
+                                    <i class="bi bi-arrow-counterclockwise"></i> Reset Pulang
+                                </button>
+                                @endif
+                            </div>
                         </td>
                     </tr>
                     @empty
@@ -567,13 +578,24 @@ $statusConfig = [
                     </td>
                     <td style="font-size:12px;color:var(--gray-500);max-width:200px">{{ $a->keterangan ?: ($sh?->keterangan ?: '-') }}</td>
                     <td style="text-align:center;white-space:nowrap">
-                        <button type="button"
-                            onclick="bukaKoreksiRow({{ $a->user_id }}, '{{ $tglIso }}', '{{ $jamIn }}', '{{ $jamOut }}', '{{ $a->status }}', '{{ addslashes($a->user->name ?? '-') }}')"
-                            class="btn btn-outline btn-sm"
-                            style="font-size:12px;padding:5px 10px;border-color:#cbd5e1"
-                            title="Koreksi absen baris ini">
-                            <i class="bi bi-pencil-square"></i> Koreksi
-                        </button>
+                        <div style="display:inline-flex;gap:6px;align-items:center">
+                            <button type="button"
+                                onclick="bukaKoreksiRow({{ $a->user_id }}, '{{ $tglIso }}', '{{ $jamIn }}', '{{ $jamOut }}', '{{ $a->status }}', '{{ addslashes($a->user->name ?? '-') }}')"
+                                class="btn btn-outline btn-sm"
+                                style="font-size:12px;padding:5px 10px;border-color:#cbd5e1"
+                                title="Koreksi absen baris ini">
+                                <i class="bi bi-pencil-square"></i> Koreksi
+                            </button>
+                            @if($a->check_in && $a->check_out)
+                            <button type="button"
+                                onclick="resetPulangAbsensi({{ $a->id }}, '{{ addslashes($a->user->name ?? 'pegawai') }}', '{{ \Carbon\Carbon::parse($a->tanggal)->format('d/m/Y') }}')"
+                                class="btn btn-sm"
+                                style="font-size:11.5px;padding:5px 9px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;font-weight:600"
+                                title="Reset hanya absen pulang (jam masuk tetap aman)">
+                                <i class="bi bi-arrow-counterclockwise"></i> Reset Pulang
+                            </button>
+                            @endif
+                        </div>
                     </td>
                 </tr>
                 @empty
@@ -667,6 +689,11 @@ $statusConfig = [
         </div>
     </div>
 </div>
+{{-- Hidden form untuk Reset Absen Pulang (1 klik) --}}
+<form id="formResetCheckout" method="POST" style="display:none">
+    @csrf
+</form>
+
 @endsection
 
 @push('scripts')
@@ -702,6 +729,14 @@ function bukaKoreksiRow(userId, tanggal, checkIn, checkOut, status, nama) {
 }
 function tutupKoreksi() {
     document.getElementById('koreksiModal').style.display = 'none';
+}
+function resetPulangAbsensi(absensiId, nama, tanggal) {
+    if (!confirm('Reset HANYA absen pulang untuk ' + nama + ' tanggal ' + tanggal + '?\nJam masuk tetap aman dan pegawai dapat melakukan absen pulang kembali.')) {
+        return;
+    }
+    const form = document.getElementById('formResetCheckout');
+    form.action = '/laporan/' + absensiId + '/reset-checkout';
+    form.submit();
 }
 function isiAlasan(teks) {
     document.getElementById('korAlasan').value = teks;

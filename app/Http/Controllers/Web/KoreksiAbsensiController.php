@@ -57,25 +57,75 @@ class KoreksiAbsensiController extends Controller
     {
         if (!auth()->user()->isAdmin()) abort(403);
 
-        $koreksi->update(['status' => 'approved', 'catatan_admin' => $request->catatan_admin]);
+        $resetCheckout = $request->boolean('reset_checkout');
+        $catatan = $request->catatan_admin ?: ($resetCheckout ? 'Disetujui + Reset Absen Pulang' : null);
+
+        $koreksi->update(['status' => 'approved', 'catatan_admin' => $catatan]);
 
         // Update atau buat data Absensi asli tanpa menghapus jam yang tidak dikoreksi
         $tanggalStr = Carbon::parse($koreksi->tanggal)->format('Y-m-d');
-        $absensi = Absensi::firstOrNew([
-            'user_id' => $koreksi->user_id,
-            'tanggal' => $tanggalStr,
-        ]);
+        $absensi = Absensi::where('user_id', $koreksi->user_id)
+            ->whereDate('tanggal', $tanggalStr)
+            ->orderBy('id', 'desc')
+            ->first();
+
+        if (!$absensi) {
+            $absensi = new Absensi([
+                'user_id' => $koreksi->user_id,
+                'tanggal' => $tanggalStr,
+            ]);
+        }
 
         if ($koreksi->jam_masuk) {
             $absensi->check_in = Carbon::parse($tanggalStr . ' ' . $koreksi->jam_masuk);
         }
-        if ($koreksi->jam_keluar) {
+
+        if ($resetCheckout) {
+            $absensi->check_out = null;
+            $absensi->foto_check_out = null;
+            $absensi->latitude_out = null;
+            $absensi->longitude_out = null;
+        } elseif ($koreksi->jam_keluar) {
             $absensi->check_out = Carbon::parse($tanggalStr . ' ' . $koreksi->jam_keluar);
         }
-        $absensi->status = 'hadir';
+
+        if (!$absensi->status) {
+            $absensi->status = 'hadir';
+        } elseif (!$resetCheckout) {
+            $absensi->status = 'hadir';
+        }
         $absensi->save();
 
-        return back()->with('success', 'Koreksi disetujui dan data absensi telah diperbarui.');
+        $msg = $resetCheckout
+            ? 'Koreksi disetujui & absen pulang berhasil di-reset. Pegawai kini dapat melakukan absen pulang kembali.'
+            : 'Koreksi disetujui dan data absensi telah diperbarui.';
+
+        return back()->with('success', $msg);
+    }
+
+    public function resetCheckOut(KoreksiAbsensi $koreksi)
+    {
+        if (!auth()->user()->isAdmin()) abort(403);
+
+        $tanggalStr = Carbon::parse($koreksi->tanggal)->format('Y-m-d');
+        $absensi = Absensi::where('user_id', $koreksi->user_id)
+            ->whereDate('tanggal', $tanggalStr)
+            ->whereNotNull('check_in')
+            ->orderBy('id', 'desc')
+            ->first();
+
+        if (!$absensi) {
+            return back()->with('error', 'Data absensi masuk pegawai pada tanggal tersebut tidak ditemukan.');
+        }
+
+        $absensi->update([
+            'check_out' => null,
+            'foto_check_out' => null,
+            'latitude_out' => null,
+            'longitude_out' => null,
+        ]);
+
+        return back()->with('success', 'Absen pulang ' . ($koreksi->user->name ?? 'pegawai') . ' tanggal ' . Carbon::parse($tanggalStr)->format('d/m/Y') . ' berhasil di-reset. Pegawai dapat absen pulang kembali.');
     }
 
     public function reject(Request $request, KoreksiAbsensi $koreksi)
